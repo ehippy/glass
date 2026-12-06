@@ -646,3 +646,9 @@ test('the left and right shelf he names hold, even for a lone list',()=>{
  assert.deepEqual(pick([list('todo'),list('dinners')],{'sender/test/todo':{pinned:true,slot:'shelf-right'},'sender/test/dinners':{pinned:true,slot:'shelf-left'}}).sort(),
    [['dinners','shelf-left','medium'],['todo','shelf-right','medium']]);
 });
+test('the holiday look survives the glass going off: nothing lays it out again on waking (2026-12-06)',()=>{
+ const off=pageSource().match(/name === 'off'\)\{([\s\S]*?)\n  \} else if/)[1].replace(/\/\/.*/g,'');
+ const HOLI_START=40,HOLI_N=12,N=100,cleared=new Set();
+ new Function('away','HOLI_START','HOLI_N','N',off)((a,b)=>{for(let i=a;i<b;i++)cleared.add(i);},HOLI_START,HOLI_N,N);
+ for(let i=0;i<N;i++) assert.equal(cleared.has(i),i<HOLI_START||i>=HOLI_START+HOLI_N);
+});

@@ -1,6 +1,6 @@
-# A code owner reviews these (branch protection: "require review by a code owner"). They decide
-# what a pull request has to pass and what reaches a mirror, so a pull request that edits CI down
-# to nothing, or the deploy, still needs one.
+# Changes to these decide what a pull request has to pass and what reaches a mirror. main takes
+# changes only through pull requests whose CI (glassd, page, configs) is green, admins included;
+# a pull request touching these should still get the owner's eyes before it merges.
 
 /.github/                 @ehippy
 /tools/glass-deploy.sh    @ehippy

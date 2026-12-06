@@ -81,7 +81,9 @@ function build(name){
   } else if (name === 'now_playing' || name === 'center_widget'){
     away(0, SCENE_END);
   } else if (name === 'off'){
-    away(0, N);
+    // all but the holiday look: it fades by itself (holiOn, frame.js), and nothing would lay it out
+    // again when the glass wakes
+    away(0, HOLI_START); away(HOLI_START + HOLI_N, N);
   } else if (name === 'think'){
     // the voice ring, silent, with a bump circling it while she works out what to say
     // only a quarter of the swarm, so the ring isn't saturated and the bunched spot visibly glows

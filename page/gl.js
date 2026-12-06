@@ -323,7 +323,7 @@ void main(){
   bool holi = float(id) >= uHoliRange.x && float(id) < uHoliRange.y;
   bool bulb = float(id) >= uHoliBulbs.x && float(id) < uHoliBulbs.y;
   float glint = sound * (1.0 - star) * (holi ? 0.0 : 1.0) * step(0.9996 - uGlintRate * sound * 0.0015, hash(float(id) * 0.37 + floor(uTime * 7.0) * 13.1));
-  gl_PointSize = uPx * persp * (1.0 + sp * 0.5) * (1.0 - 0.35 * star) * (1.0 + 1.4 * glint) * (bulb ? 1.25 : 1.0);
+  gl_PointSize = uPx * persp * (1.0 + sp * 0.5) * (1.0 - 0.35 * star) * (1.0 + 1.4 * glint) * (bulb ? 2.0 : 1.0);
   float depth = 1.0 + clamp(-p.z * 1.6, -0.35, 0.25);   // far side of the globe dimmer, near side brighter
   float breath = 1.0 + (1.0 - star) * (uBreath - 0.5) * uBreathAmt;
   bool widget = float(id) >= uWidgetRange.x && float(id) < uWidgetRange.y;
@@ -340,7 +340,7 @@ void main(){
     tw += 1.1 * step(0.985, hash(b * 7.3 + floor(uTime * 2.0)));
     float run = mod(uTime, 30.0) / 2.5 * 1.3 - 0.15;
     tw += 1.4 * exp(-pow((b / max(nb - 1.0, 1.0) - run) * 9.0, 2.0));
-    brightness *= tw * 2.0;
+    brightness *= tw * 3.5;
   }
   // The glow pass draws each point as a 2x2 bilinear splat into the quarter-size buffer, carrying
   // the light the full-size point puts on screen (its falloff integrates to pi d^2 / 24), scaled

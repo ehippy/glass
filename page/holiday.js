@@ -68,7 +68,7 @@ function christmasLook(i0, i1){
       if (k < 8){ lx = ((k % 4) - 1.5) * 0.0028; ly = -0.004 - Math.floor(k / 4) * 0.003; }
       else {
         const u = rnd(), a = rnd() * Math.PI * 2, r = Math.sqrt(rnd());
-        const half = 0.0125 * (1 - 0.55 * u) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.1)));
+        const half = 0.0165 * (1 - 0.55 * u) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.1)));
         lx = Math.cos(a) * r * half; ly = -0.011 - u * 0.034 + Math.sin(a) * r * 0.003;
       }
       const c = Math.cos(tilt), s = Math.sin(tilt);

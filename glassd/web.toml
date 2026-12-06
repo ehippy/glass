@@ -1,0 +1,84 @@
+# Web pages she can put on the glass: "show the inference dashboard", "close the dashboard".
+# Re-read on every request, so edits take effect at once. Each [[page]] has:
+#   name     what she calls it
+#   aliases  other ways you'd say it
+#   url      the page; for Grafana add &kiosk (no menus), &_dash.hideTimePicker&_dash.hideVariables&_dash.hideLinks
+#            (no control bar) and &theme=dark (black reads as glass)
+#   zoom     framed: below 1 lays a page out wider than the mirror's portrait frame and shrinks it
+#            to fit; full screen: how big it's drawn (2 = double), instead of [web] window_zoom
+#   full_screen  always open in the full-screen browser window (news and reading sites)
+#   feed     its RSS or Atom feed: she reads headlines from it without opening the page, and they
+#            go on the Headlines widget ([news] in glassd.toml)
+# The page is framed, so the site has to allow that: Grafana needs allow_embedding = true
+# (GF_SECURITY_ALLOW_EMBEDDING=true); she says so if a site refuses.
+
+# ---- reading: full screen in the browser window, where she can read the headlines and scroll ----
+
+[[page]]
+name = "Hacker News"
+aliases = ["hn", "hacker news front page", "y combinator news"]
+url = "https://news.ycombinator.com/"
+feed = "https://hnrss.org/frontpage"
+full_screen = true
+zoom = 2.2   # its tiny type, filling the width
+
+[[page]]
+name = "Polygon"
+aliases = ["polygon games"]
+url = "https://www.polygon.com/"
+feed = "https://www.polygon.com/rss/index.xml"
+full_screen = true
+
+[[page]]
+name = "The Verge"
+aliases = ["verge"]
+url = "https://www.theverge.com/"
+feed = "https://www.theverge.com/rss/index.xml"
+full_screen = true
+
+[[page]]
+name = "Ars Technica"
+aliases = ["ars"]
+url = "https://arstechnica.com/"
+feed = "https://feeds.arstechnica.com/arstechnica/index"
+full_screen = true
+
+[[page]]
+name = "The New York Times"
+aliases = ["new york times", "the times", "nyt"]
+url = "https://www.nytimes.com/"
+feed = "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"
+full_screen = true
+
+[[page]]
+name = "BBC News"
+aliases = ["bbc", "the bbc"]
+url = "https://www.bbc.com/news"
+feed = "https://feeds.bbci.co.uk/news/rss.xml"
+full_screen = true
+
+[[page]]
+name = "AP News"
+aliases = ["ap", "associated press", "the ap"]
+url = "https://apnews.com/"
+full_screen = true
+
+[[page]]
+name = "NPR"
+aliases = ["npr news", "national public radio"]
+url = "https://www.npr.org/"
+feed = "https://feeds.npr.org/1001/rss.xml"
+full_screen = true
+
+[[page]]
+name = "The Guardian"
+aliases = ["guardian"]
+url = "https://www.theguardian.com/us"
+feed = "https://www.theguardian.com/us/rss"
+full_screen = true
+
+[[page]]
+name = "Reuters"
+aliases = ["reuters news"]
+url = "https://www.reuters.com/"
+full_screen = true

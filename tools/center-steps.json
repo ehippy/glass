@@ -1,0 +1,24 @@
+[
+  {
+    "js": "__mirror.feed({t:'widgets',widgets:[{source:'sonos',id:'now',kind:'now_playing',title:'Once in a Lifetime',artist:'Talking Heads',expires_ms:Date.now()+600000,art:'data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"400\"><rect width=\"400\" height=\"400\" fill=\"%23554365\"/><circle cx=\"200\" cy=\"200\" r=\"130\" fill=\"%23cc9670\"/></svg>'}]}); __mirror.feed({t:'state',state:'ambient'}); __mirror.feed({t:'center',scenes:['now_playing']}); __mirror.advance(4); __mirror.scene"
+  },
+  {
+    "wait": 1500,
+    "shot": "now-playing"
+  },
+  {
+    "js": "({scene:__mirror.scene,art:document.getElementById('npArt').getBoundingClientRect().toJSON(),title:document.querySelector('#nowPlaying .title').textContent})"
+  },
+  {
+    "js": "__mirror.feed({t:'center',mode:'auto'}); __mirror.advance(1); if(__mirror.scene!=='now_playing') throw Error('automatic music'); __mirror.feed({t:'timers',timers:[{label:'Test',ends_ms:Date.now()+60000,total_ms:60000}]}); if(__mirror.scene!=='timer') throw Error('timer priority'); __mirror.feed({t:'timers',timers:[]}); if(__mirror.scene!=='now_playing') throw Error('timer return'); 'automatic center and timer checks pass'"
+  },
+  {
+    "js": "__mirror.feed({t:'show',scene:'clock'}); __mirror.feed({t:'state',state:'listen'}); if(__mirror.scene!=='clock') throw Error('requested view ownership'); __mirror.feed({t:'state',state:'ambient'}); __mirror.feed({t:'dismiss_screen'}); if(__mirror.scene!=='now_playing') throw Error('return to configured center'); 'requested view ownership passes'"
+  },
+  {
+    "js": "__mirror.feed({t:'state',state:'listen'}); if(__mirror.scene!=='listen') throw Error('conversation priority'); __mirror.feed({t:'state',state:'ambient'}); if(__mirror.scene!=='now_playing') throw Error('sticky return'); __mirror.feed({t:'widgets',widgets:[]}); __mirror.advance(1); if(__mirror.scene!=='ambient') throw Error('missing music fallback'); 'interruptions and fallback pass'"
+  },
+  {
+    "js": "__mirror.feed({t:'state',state:'off'}); __mirror.feed({t:'center',mode:'auto'}); if(__mirror.scene!=='off') throw Error('configuration woke screen'); 'configuration preserves screen off'"
+  }
+]

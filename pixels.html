@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mirror Swarm</title>
+<link rel="stylesheet" href="page/pixels.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="startup" aria-hidden="true"><span></span></div>
+<div id="hud"></div>
+<div id="vsub"></div>
+<div id="web"></div>
+<div id="cc"><div id="ccYou"></div><div id="ccHer"></div></div>
+<div id="layer" aria-live="polite"><div id="slotMap" hidden></div><div id="weekForecast" hidden></div><div id="wikiCard" hidden></div><div id="picture" hidden></div><section id="widgetCatalog" aria-labelledby="widgetCatalogTitle" aria-live="off" hidden><h2 id="widgetCatalogTitle">Widgets</h2><div class="entries" tabindex="0" aria-label="Scrollable widget list"></div><p class="scroll-help">“Scroll down” · “Scroll up” · “Close”</p></section><div id="nowPlaying"><div class="title"></div><div class="artist"></div></div><div id="notes"></div><div id="bigw"></div><div id="hint"></div><div id="pop"><span class="dot"></span><span class="label"></span><span class="bar"><i></i></span><span class="v"></span></div></div>
+<img id="cameraPreview" alt="Mirror camera still" hidden><div id="sceneDim" aria-hidden="true"></div>
+<div id="gestureControl" aria-hidden="true" hidden>
+  <div id="gestureZones"></div>
+  <div id="gestureFocus" hidden></div>
+  <div id="gestureGhost" hidden></div>
+  <canvas id="gestureCursor"></canvas>
+</div>
+<div id="err"></div>
+<script src="widget-system.js"></script>
+<script src="display-stage.js"></script>
+<script src="video-stage.js"></script>
+<script src="page/boot.js"></script>
+<script src="page/gl.js"></script>
+<script src="page/shapes.js"></script>
+<script src="page/icons.js"></script>
+<script src="page/screens.js"></script>
+<script src="page/scenes.js"></script>
+<script src="page/widgets.js"></script>
+<script src="page/motion.js"></script>
+<script src="page/holiday.js"></script>
+<script src="page/frame.js"></script>
+<script src="page/live.js"></script>
+<script src="page/gesture.js"></script>
+<script src="page/start.js"></script>
+<script>
+// ---------- live reload ----------
+// Re-fetch the page and every script and stylesheet it loads; when any of them changes, reload in
+// place. A file that was missing and now loads counts as a change too, so a page that arrived
+// before glassd could serve its files (a deploy mid-restart) mends itself. Needs http(s) (browsers
+// block fetch on file://); a failed fetch (server restarting) is ignored. Inline and on its own so
+// it still runs when one of the page's files didn't load.
+(() => {
+  const Q = new URLSearchParams(location.search);
+  const RELOAD = Q.get('reload') === null ? 2 : Math.max(+Q.get('reload') || 0, 0);
+  if (!RELOAD || !location.protocol.startsWith('http')) return;
+  const files = () => [location.pathname, ...[...document.querySelectorAll('script[src], link[rel=stylesheet]')]
+    .map(e => e.getAttribute('src') || e.getAttribute('href'))];
+  let seen = null;
+  const check = async () => {
+    try {
+      const responses = await Promise.all(files().map(path => fetch(path + '?_=' + Date.now(), {cache: 'no-store'})));
+      const txt = (await Promise.all(responses.map(async r => r.status + ' ' + (r.ok ? await r.text() : '')))).join('\n');
+      if (seen !== null && txt !== seen) return location.reload();
+      seen = txt;
+    } catch (e) {}
+    setTimeout(check, RELOAD * 1000);
+  };
+  check();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,648 @@
+# ---- first: "turn off the video" stops the video, not the mirror (goodnight's "turn off" would
+# otherwise take it and put the whole mirror to sleep)
+[[rule]]
+match = ["turn off the video", "turn off that video", "turn the video off", "turn off the show", "turn off the movie", "stop the video", "stop the show", "stop the movie", "stop watching", "close the video", "close that video", "kill the video"]
+tool = "video"
+args = { action = "stop" }
+
+# the video's place: full screen clears a corner or shelf it was given (corners go to the model)
+[[rule]]
+match = ["make the video full screen", "make it full screen", "full screen the video", "video full screen", "put the video full screen", "make the movie full screen", "make the show full screen", "fill the screen with the video"]
+tool = "video"
+args = { action = "full_screen" }
+
+# something at random from the library (a random episode of a named show goes to the model)
+[[rule]]
+match = ["play something", "play something random", "put something on", "put on something", "play anything", "surprise me", "play something else", "put on something else"]
+tool = "video"
+exact = true
+args = { action = "random", kind = "any" }
+
+[[rule]]
+match = ["play a random movie", "random movie", "put on a random movie", "play a movie", "put on a movie", "pick a movie"]
+tool = "video"
+exact = true
+args = { action = "random", kind = "movie" }
+
+[[rule]]
+match = ["play a random show", "random show", "random episode", "play a random episode", "put on a random show", "play a show", "put on a show", "pick a show"]
+tool = "video"
+exact = true
+args = { action = "random", kind = "show" }
+
+# web pages: closing is instant; showing one goes to the model, which knows the saved names
+[[rule]]
+match = ["close the dashboard", "close the page", "close the web page", "close the website", "take down the dashboard", "hide the dashboard", "close grafana"]
+tool = "web"
+args = { action = "close" }
+
+# ---- shortcuts apply only while the corresponding view is open
+[[rule]]
+match = ["scroll down", "next", "next page", "next list page", "next widgets", "next widget page", "more widgets", "show me more", "keep going", "forward"]
+when_shown = "widget_catalog"
+exact = true
+tool = "show_widgets"
+args = { action = "catalog_next" }
+
+[[rule]]
+match = ["scroll up", "back", "go back", "previous", "previous page", "previous list page", "previous widgets", "previous widget page", "last page"]
+when_shown = "widget_catalog"
+exact = true
+tool = "show_widgets"
+args = { action = "catalog_previous" }
+
+[[rule]]
+match = ["close", "close it", "done", "i'm done", "that's enough", "all done"]
+when_shown = "widget_catalog"
+exact = true
+tool = "dismiss_screen"
+
+[[rule]]
+match = ["scroll down", "scroll down a bit", "keep scrolling", "page down"]
+tool = "web"
+args = { action = "scroll_down" }
+
+[[rule]]
+match = ["scroll up", "scroll back up", "page up"]
+tool = "web"
+args = { action = "scroll_up" }
+
+[[rule]]
+match = ["reload the page", "reload the dashboard", "refresh the page", "refresh the dashboard"]
+tool = "web"
+args = { action = "reload" }
+
+# the video's sound alone, and her voice alone (the speaker under both is "louder" / "quieter")
+[[rule]]
+match = ["unmute the video", "unmute the show", "unmute the movie", "unmute video", "video sound back on", "turn the video sound back on"]
+tool = "video"
+args = { action = "unmute" }
+
+[[rule]]
+match = ["mute the video", "mute the show", "mute the movie", "mute video", "mute the tv", "turn off the video sound", "turn the video sound off"]
+tool = "video"
+args = { action = "mute" }
+
+[[rule]]
+match = ["talk quieter", "speak quieter", "talk softer", "speak softer", "your voice down", "turn your voice down", "lower your voice"]
+tool = "volume"
+args = { action = "voice_down" }
+
+[[rule]]
+match = ["talk louder", "speak louder", "speak up", "your voice up", "turn your voice up", "raise your voice"]
+tool = "volume"
+args = { action = "voice_up" }
+
+# Center ownership is separate from corner widget placement.
+[[rule]]
+match = ["make the album art big", "show large album art", "show now playing", "make now playing big", "show the album art"]
+scene = "now_playing"
+
+[[rule]]
+match = ["keep music in the center", "pin music in the center", "keep album art in the center", "pin now playing in the center"]
+tool = "configure_center"
+args = { mode = "pinned", scenes = ["now_playing"] }
+
+[[rule]]
+match = ["keep the clock in the center", "pin the clock in the center"]
+tool = "configure_center"
+args = { mode = "pinned", scenes = ["ambient"] }
+
+[[rule]]
+match = ["make the center automatic", "automatic center", "unpin the center", "reset the center"]
+tool = "configure_center"
+args = { mode = "auto" }
+
+[[rule]]
+match = ["rotate the clock and music", "rotate music and the clock", "rotate clock and album art"]
+tool = "configure_center"
+args = { mode = "rotation", scenes = ["ambient", "now_playing"], seconds = 30 }
+
+# Fast-path commands: handled instantly, no LLM. Re-read on every utterance, so edit freely.
+#
+# A rule fires when what was said (minus the wake word) contains one of its
+# phrases and is at most two words longer than it. Anything else goes to the agent.
+#   match = phrases          mode  = "off" | "ambient" | "active"
+#   scene = page scene       say   = spoken reply; {time} and {date} are filled in
+#   tool  = run one of the agent's tools and speak its result; args = { ... } are its arguments
+#   when_shown = only while that view is up ("widgets", "notes"), so short words like "next" are safe
+#
+[[rule]]
+# "what can you see" used to live here and swallowed the camera rule below (first match wins),
+# so it answered widget reports for his camera asks; issue #8. Screen keeps its explicit phrases.
+match = ["what is on screen", "what's on screen", "what is on the screen", "what's on the screen", "what can you see on screen", "what can you see on the screen", "what widgets are visible", "where is the weather widget", "did it appear", "what is on the stage", "what's on the stage"]
+tool = "get_screen"
+args = { spoken = true }
+
+[[rule]]
+match = ["pin the weather in the top right", "pin weather top right", "put the weather in the top right", "move the weather to the top right", "add the weather widget to the top right", "add the weather widget at the top right", "put the weather widget in the top right", "move the weather widget to the top right", "place the weather widget in the top right", "show the weather widget in the top right"]
+tool = "configure_widget"
+args = { target = "local/weather", action = "show", slot = "top-right" }
+
+[[rule]]
+match = ["pin the weather in the top left", "pin weather top left", "put the weather in the top left", "move the weather to the top left", "add the weather widget to the top left", "add the weather widget at the top left", "put the weather widget in the top left", "move the weather widget to the top left", "place the weather widget in the top left", "show the weather widget in the top left"]
+tool = "configure_widget"
+args = { target = "local/weather", action = "show", slot = "top-left" }
+
+[[rule]]
+match = ["pin the weather in the bottom right", "pin weather bottom right", "put the weather in the bottom right", "move the weather to the bottom right", "add the weather widget to the bottom right", "add the weather widget at the bottom right", "put the weather widget in the bottom right", "move the weather widget to the bottom right", "place the weather widget in the bottom right", "show the weather widget in the bottom right"]
+tool = "configure_widget"
+args = { target = "local/weather", action = "show", slot = "bottom-right" }
+
+[[rule]]
+match = ["pin the weather in the bottom left", "pin weather bottom left", "put the weather in the bottom left", "move the weather to the bottom left", "add the weather widget to the bottom left", "add the weather widget at the bottom left", "put the weather widget in the bottom left", "move the weather widget to the bottom left", "place the weather widget in the bottom left", "show the weather widget in the bottom left"]
+tool = "configure_widget"
+args = { target = "local/weather", action = "show", slot = "bottom-left" }
+
+[[rule]]
+match = ["pin the weather", "pin weather", "pin my weather", "pin the weather widget", "show the weather widget", "show my weather widget", "place the weather widget", "add the weather widget"]
+tool = "configure_widget"
+args = { target = "local/weather", action = "show" }
+
+[[rule]]
+match = ["unpin the weather", "unpin weather", "unpin my weather", "unpin the weather widget"]
+tool = "configure_widget"
+args = { target = "local/weather", action = "unpin" }
+
+# the debug widget (debugfeed.rs): what she heard, each tool call and result, and what she said,
+# live on the shelf. Off until asked for.
+[[rule]]
+match = ["show the debug widget", "show debug widget", "show the debug", "show debug", "turn on the debug widget", "show what you're doing", "show me what you're doing", "show what you are doing", "show me what you are doing", "show your work", "show me your work"]
+tool = "configure_widget"
+args = { target = "sender/glass/debug", action = "show" }
+kill_words = ["don't", "dont", "not", "never", "stop"]
+
+[[rule]]
+match = ["hide the debug widget", "hide debug widget", "hide the debug", "hide debug", "turn off the debug widget", "stop showing what you're doing", "stop showing what you are doing", "hide what you're doing", "hide your work"]
+tool = "configure_widget"
+args = { target = "sender/glass/debug", action = "hide" }
+
+# "hide the weather" / "remove weather" were read aloud by the ask rule below (2026-12-03): its bare
+# "weather" shortform matches with the two-word slack, so the acting verb was swallowed. The hide
+# forms ride first. The forecast needs its own rule: "hide the forecast" sits three words off the
+# weather phrases, so it can't shelter there without colliding with "hide the weather widget" — the
+# same lesson as the exact "five day forecast" rule further down. The weather word FIRST names the
+# forecast board ("hide the weather forecast"), so that shape rides ahead of both; push_after keeps
+# the weather rule from reading past the card it named ("...and forecast" is two cards), and
+# kill_words leaves a negation ("don't hide the weather") with the model (review on #26).
+[[rule]]
+match = ["hide the weather forecast", "hide weather forecast", "remove the weather forecast", "remove weather forecast", "take the weather forecast off", "take weather forecast off"]
+tool = "configure_widget"
+args = { target = "local/forecast", action = "hide" }
+push_after = ["and"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
+
+[[rule]]
+match = ["hide the weather", "hide weather", "hide the weather widget", "remove the weather", "remove weather", "remove the weather widget", "remove weather widget", "take the weather off"]
+tool = "configure_widget"
+args = { target = "local/weather", action = "hide" }
+push_after = ["and", "forecast"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
+
+[[rule]]
+match = ["hide the forecast", "hide forecast", "hide the forecast widget", "hide forecast widget", "remove the forecast", "remove forecast", "remove the forecast widget", "remove forecast widget", "take the forecast off"]
+tool = "configure_widget"
+args = { target = "local/forecast", action = "hide" }
+push_after = ["and"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
+
+[[rule]]
+match = ["show the widget layout", "show widget layout", "show the slot map", "show the widget slots"]
+tool = "show_widgets"
+args = { action = "layout" }
+
+[[rule]]
+match = ["close the widget layout", "close the slot map"]
+tool = "dismiss_screen"
+
+[[rule]]
+match = ["show the seven day forecast", "show the weekly forecast", "weather this week", "show the week ahead", "show the extended forecast", "show the five day forecast", "show the multi day forecast"]
+tool = "get_weather"
+args = { when = "week" }
+
+# the bare days-phrasing works only on its own: the normal two-word slack would let
+# "close the five day forecast" re-offer the board instead of closing it (review on #12)
+[[rule]]
+match = ["five day forecast", "multi day forecast"]
+exact = true
+tool = "get_weather"
+args = { when = "week" }
+
+[[rule]]
+match = ["show my widgets", "widget list", "show the widget list", "show the widget catalog", "show me my widgets", "show me all my widgets", "show widgets", "open widgets", "open the widget drawer", "widget drawer", "what widgets are available", "what widgets can i use", "show available widgets"]
+tool = "show_widgets"
+# the bare two-word shortforms ("widget list", "widget drawer") read INTO close/hide asks with
+# one-word prefixes ("close the widget list" is n+2): the close rule below never ran (issue #83,
+# logged 15:44 — he repeated it twice, each time she re-opened the catalog). The #26/#64 lesson.
+kill_words = ["close", "closes", "closed", "closing", "dismiss", "hide", "hides", "remove", "off", "down"]
+
+[[rule]]
+match = ["close widgets", "close the widget list", "close the widget catalog", "close the widget drawer", "close widget drawer", "close widget list", "hide the widget list", "hide the widget drawer", "hide widget list", "dismiss the widget list", "dismiss the widget drawer"]
+tool = "dismiss_screen"
+
+[[rule]]
+match = ["clear the screen", "clear screen", "close this view", "close that view", "dismiss this screen", "back to normal", "back to the normal screen"]
+tool = "dismiss_screen"
+
+[[rule]]
+match = ["what time is it", "what's the time", "what is the time", "show the time", "show the clock"]
+scene = "clock"
+say = "It's {time}."
+
+# more specific rules first: the first match wins
+[[rule]]
+match = ["weather tomorrow", "what's the weather tomorrow", "what is the weather tomorrow", "tomorrow's weather", "what about tomorrow"]
+tool = "get_weather"
+args = { when = "tomorrow" }
+
+# "close the weather" was read aloud by the ask rule below (2026-12-03 21:03, issue #64): its
+# bare "weather" shortform matches within the two-word slack, so the acting verb was swallowed.
+# The close forms ride first, like the hide forms of #26. push_after keeps a named card or
+# widget with the model (hide it or close the right thing), and kill_words leaves a negation
+# ("don't close the weather") with the model too.
+[[rule]]
+match = ["close the weather", "close weather", "dismiss the weather", "dismiss weather"]
+tool = "dismiss_screen"
+push_after = ["widget", "card"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
+
+# the bare "weather" shortform must not answer while an acting verb leads either, so the
+# read-aloud can't be reached from the other side (issue #64).
+[[rule]]
+match = ["what's the weather", "what is the weather", "weather", "how's the weather", "what's it like outside", "is it cold out"]
+tool = "get_weather"
+kill_words = ["close", "closes", "closed", "closing", "dismiss", "hide", "remove", "stop", "off"]
+
+[[rule]]
+match = ["how much time is left", "how long is left", "time left", "check the timer", "timer status"]
+tool = "list_timers"
+
+[[rule]]
+match = ["cancel the timer", "stop the timer", "cancel timers", "cancel all timers"]
+tool = "cancel_timer"
+
+# subtitles are the video's while one plays (media), else her captions. Exact, so "Japanese
+# subtitles on" reaches the model to pick the language.
+[[rule]]
+match = ["subtitles off", "turn off subtitles", "turn off the subtitles", "turn the subtitles off", "turn subtitles off", "no subtitles", "hide the subtitles", "hide subtitles"]
+exact = true
+tool = "media"
+args = { action = "subtitles", on = false }
+
+[[rule]]
+match = ["subtitles on", "turn on subtitles", "turn on the subtitles", "turn the subtitles on", "turn subtitles on", "show subtitles", "show the subtitles"]
+exact = true
+tool = "media"
+args = { action = "subtitles", on = true }
+
+[[rule]]
+match = ["captions off", "turn off captions", "turn captions off", "hide captions", "no captions",
+         "turn off the captions", "turn off your captions", "closed captions off", "turn off closed captions",
+         "turn off closed captioning"]
+tool = "set_captions"
+args = { on = false }
+
+[[rule]]
+match = ["captions on", "turn on captions", "turn captions on", "show captions",
+         "turn on the captions", "turn on closed captions", "turn on closed captioning"]
+tool = "set_captions"
+args = { on = true }
+
+# hand gestures: off until asked for, since tracking hands is most of the camera's work; they
+# turn themselves off after five minutes without a hand in view
+[[rule]]
+match = ["holiday mode off", "turn off holiday mode", "turn holiday mode off", "no holiday mode",
+         "christmas lights off", "turn off the christmas lights", "turn the christmas lights off",
+         "christmas mode off", "turn off christmas mode", "take down the christmas lights",
+         "take the decorations down", "no more christmas lights"]
+tool = "holiday"
+args = { action = "off" }
+
+[[rule]]
+match = ["holiday mode on", "turn on holiday mode", "turn holiday mode on", "holiday mode",
+         "christmas lights on", "turn on the christmas lights", "turn the christmas lights on",
+         "christmas mode", "christmas mode on", "turn on christmas mode", "put up the christmas lights",
+         "decorate for christmas", "deck the halls"]
+tool = "holiday"
+args = { action = "on" }
+
+[[rule]]
+match = ["holiday mode auto", "holiday mode automatic", "automatic holiday mode", "holiday mode on a schedule",
+         "set holiday mode to auto", "set holiday mode to automatic"]
+tool = "holiday"
+args = { action = "auto" }
+
+[[rule]]
+match = ["is holiday mode on", "what's holiday mode set to", "what is holiday mode set to", "holiday mode status"]
+tool = "holiday"
+args = { action = "now" }
+
+[[rule]]
+match = ["gestures off", "turn off gestures", "turn gestures off", "stop gestures", "no more gestures",
+         "turn off hand gestures", "hand gestures off", "turn off hand tracking", "stop hand tracking"]
+tool = "set_gestures"
+args = { on = false }
+
+[[rule]]
+match = ["gestures on", "turn on gestures", "turn gestures on", "start gestures", "enable gestures",
+         "turn on hand gestures", "hand gestures on", "turn on hand tracking", "start hand tracking",
+         "gesture mode"]
+tool = "set_gestures"
+args = { on = true }
+
+[[rule]]
+match = ["what's the date", "what is the date", "what day is it", "what's today"]
+say = "It's {date}."
+
+# Her name and a check-in, no request yet: wake up and listen.
+[[rule]]
+match = ["wake up", "are you there", "you there", "are you awake", "you awake", "are you listening"]
+mode = "active"
+say = "I'm here."
+
+# Plain commands with no say: she chirps instead of answering.
+[[rule]]
+match = ["go to sleep", "stop listening", "stop listen", "that's all", "never mind"]
+mode = "ambient"
+
+# "Stop talking" ends what she's saying and the conversation: never her volume. The model once took
+# it as "voice to 0" (2026-12-03) and she stayed mute until a restart. Said alone only, so "stop
+# talking about the weather" still reaches the model.
+[[rule]]
+match = ["stop talking", "please stop talking", "stop talking please", "just stop talking", "be quiet",
+         "quiet", "hush", "shut up", "enough", "that's enough"]
+# (not a bare "stop": with a video playing that can mean the video, so it stays with the model)
+exact = true
+mode = "ambient"
+
+[[rule]]
+match = ["screen on", "turn the screen on", "turn on the screen"]
+mode = "ambient"
+
+[[rule]]
+match = ["goodnight", "good night"]
+mode = "off"
+say = "Goodnight."
+
+# Said alone: "turn off the weather" or "turn off the glass health" (two extra words) used to put the
+# whole mirror to sleep. With a thing named, it goes to her, and she hides that widget.
+[[rule]]
+match = ["turn off", "turned off", "turn yourself off", "turn the screen off", "turn off the screen", "shut down", "screen off", "lights out",
+         "turn off the mirror", "turn the mirror off", "turn off the glass", "turn the glass off", "please turn off", "turn off please", "okay turn off"]
+exact = true
+mode = "off"
+
+# A catch-up: weather, today's to-dos, what the agents finished overnight, notes waiting.
+[[rule]]
+match = ["good morning", "morning", "morning brief", "brief me", "give me the brief", "catch me up", "what happened overnight", "what happened last night"]
+tool = "morning_brief"
+
+# Notes other agents left (see [notify] in glassd.toml). "dismiss" clears the top one.
+[[rule]]
+match = ["what did i miss", "any notes", "any messages", "read my notes", "read the notes", "what's the note", "what are my notes",
+         "what are my notifications", "any notifications", "read my notifications", "my notifications"]
+tool = "read_notes"
+
+[[rule]]
+match = ["show my notes", "show me my notes", "show the notes", "show notes", "open my notes", "open the notes", "open the note",
+         "show the note", "show me the note", "pull up my notes", "make the note big", "make the note bigger", "note full screen"]
+tool = "show_notes"
+
+[[rule]]
+match = ["clear my notes", "clear the notes", "clear all notes", "dismiss all", "dismiss everything", "clear my notifications", "clear notifications"]
+tool = "dismiss_note"
+args = { which = "all" }
+
+# The mirror's own changelog, baked in from CHANGELOG.md (changelog.rs). The short forms are
+# `exact`: two words of slack after "what's new" is two words of trouble ("what's New York
+# like", "what's New Year's Eve" — the review on #61). Real asks come as the bare phrase, the
+# "…on the glass" forms, a read shape, or one of the explicit time tails below; everything
+# else — news, Hermes, Netflix, New Jersey — is the model's, and it has the same tool.
+# kill_words leaves negations with the model (the #26 lesson), and only read shapes carry the
+# word "changelog", so "close the changelog" is nobody's read-aloud trigger.
+[[rule]]
+match = ["what's new", "whats new", "what is new", "what's changed", "whats changed",
+         "what has changed", "what changed", "read the changelog", "read me the changelog",
+         "what's new on the glass", "whats new on the glass",
+         "what's changed on the glass", "what changed on the glass"]
+tool = "whats_new"
+exact = true
+kill_words = ["don't", "dont", "not", "never", "no"]
+
+# The same asks carrying a time word — an explicit, exact list, because slack is what got
+# abused twice: with slack these caught "what's new today on Netflix" (review round 3 on #61).
+[[rule]]
+match = ["what's new today", "whats new today", "what's new lately", "whats new lately",
+         "what's new this week", "whats new this week", "what's new on the glass today",
+         "what changed today", "whats changed today", "what's changed today"]
+tool = "whats_new"
+exact = true
+kill_words = ["don't", "dont", "not", "never", "no"]
+
+[[rule]]
+match = ["got it", "dismiss that", "dismiss it", "clear that", "dismiss the note", "clear the note"]
+tool = "dismiss_note"
+
+# ---- the Sonos: only when it's named. A room ("pause the kitchen") goes to the model, which knows
+# the rooms. These come first, so "pause the sonos" isn't taken for a bare "pause" below.
+[[rule]]
+match = ["what's on the sonos", "what is on the sonos", "what's the sonos playing", "what is the sonos playing", "what's playing on the sonos"]
+tool = "music"
+args = { action = "now" }
+
+[[rule]]
+match = ["pause the sonos", "pause sonos", "stop the sonos", "sonos pause", "sonos stop"]
+tool = "music"
+args = { action = "pause" }
+
+[[rule]]
+match = ["resume the sonos", "resume sonos", "play the sonos", "sonos play", "sonos resume", "unpause the sonos"]
+tool = "music"
+args = { action = "play" }
+
+[[rule]]
+match = ["skip on the sonos", "sonos skip", "sonos next", "next on the sonos"]
+tool = "music"
+args = { action = "next" }
+
+[[rule]]
+match = ["turn up the sonos", "turn the sonos up", "sonos louder", "sonos volume up", "sonos up"]
+tool = "music"
+args = { action = "volume_up" }
+
+[[rule]]
+match = ["turn down the sonos", "turn the sonos down", "sonos quieter", "sonos volume down", "sonos down"]
+tool = "music"
+args = { action = "volume_down" }
+
+# ---- bare commands mean the mirror: pause / skip the video if one's on (media), louder / quieter
+# the mirror's speaker (volume), never the Sonos; with no
+# video she says to name the Sonos or a room. "What's playing" with no video tells the Sonos.
+[[rule]]
+match = ["what's playing", "what is playing", "what song is this", "what's this song", "what is this song", "who is this song by", "what music is playing"]
+tool = "media"
+args = { action = "now" }
+
+# one word on its own only (exact), so "pause kitchen" still reaches the model as a room
+[[rule]]
+match = ["pause"]
+exact = true
+tool = "media"
+args = { action = "pause" }
+
+[[rule]]
+match = ["resume", "unpause"]
+exact = true
+tool = "media"
+args = { action = "play" }
+
+[[rule]]
+match = ["skip"]
+exact = true
+tool = "media"
+args = { action = "next" }
+
+[[rule]]
+match = ["louder"]
+exact = true
+tool = "volume"
+args = { action = "up" }
+
+[[rule]]
+match = ["quieter"]
+exact = true
+tool = "volume"
+args = { action = "down" }
+
+[[rule]]
+match = ["pause the music", "pause music", "pause the song", "pause it", "pause the video", "pause the show", "stop the music", "stop music"]
+tool = "media"
+args = { action = "pause" }
+
+[[rule]]
+match = ["resume the music", "resume music", "resume it", "resume the video", "resume the show", "play the music", "play music", "keep playing"]
+tool = "media"
+args = { action = "play" }
+
+[[rule]]
+match = ["next song", "skip this song", "skip the song", "skip song", "next track", "next episode", "skip this one"]
+tool = "media"
+args = { action = "next" }
+
+[[rule]]
+match = ["previous song", "last song", "go back a song", "previous track", "previous episode", "play that again"]
+tool = "media"
+args = { action = "previous" }
+
+[[rule]]
+match = ["turn the music up", "turn up the music", "turn it up", "volume up", "music louder", "turn up the volume", "turn the volume up"]
+tool = "volume"
+args = { action = "up" }
+
+[[rule]]
+match = ["turn the music down", "turn down the music", "turn it down", "volume down", "music quieter", "turn down the volume", "turn the volume down"]
+tool = "volume"
+args = { action = "down" }
+
+# the mirror's speaker volume: her voice and any video both come out of it
+[[rule]]
+match = ["what's the volume", "what is the volume", "what volume are you at", "how loud are you", "what's the volume at"]
+tool = "volume"
+args = { action = "now" }
+
+# ---- to-dos, from Things 3's Today list (adding and checking off go to the model: they need the words)
+[[rule]]
+match = ["what's on my list", "what is on my list", "what's on my to do list", "what is on my to do list", "what's on my todo list", "what do i have to do today", "what do i need to do today", "read my to dos", "read my list"]
+tool = "todo"
+args = { action = "list" }
+
+[[rule]]
+match = ["close", "close it", "done", "i'm done", "that's enough", "all done", "close the notes"]
+when_shown = "notes"
+tool = "dismiss_screen"
+kill_words = ["weather", "forecast"]
+
+[[rule]]
+match = ["got it", "clear it", "dismiss it", "next", "next note"]
+when_shown = "notes"
+tool = "dismiss_note"
+
+[[rule]]
+match = ["close", "close it", "done", "i'm done", "that's enough", "all done", "back"]
+when_shown = "widget"
+tool = "dismiss_screen"
+kill_words = ["weather", "forecast"]
+
+# Camera commands require the wake word or a typed request. Renderer questions use get_screen.
+[[rule]]
+match = ["take a picture", "take a picture now", "take a photo", "take a photo now", "show me what you see", "show me the camera"]
+tool = "show_camera"
+
+[[rule]]
+match = ["describe what you see briefly", "what do you see briefly", "give me a quick look"]
+tool = "describe_camera"
+args = { detail = "brief" }
+
+[[rule]]
+match = ["describe what you see in detail", "what do you see in detail", "give me a detailed look", "look around in detail"]
+tool = "describe_camera"
+args = { detail = "detailed" }
+
+[[rule]]
+# His phrasings from 2026-12-03: these missed the list, fell to the model, and she denied
+# having a camera at all ("I can't actually see the room"). Keep his exact words here.
+match = ["what do you see", "what can you see", "look around", "describe what you see", "what does the camera see",
+         "tell me what you see"]
+tool = "describe_camera"
+
+[[rule]]
+# These fire only when said alone. Loose matching takes a picture on "don't use your camera",
+# "don't look at me" and "how do I look up flights" - two of them say the opposite.
+match = ["use your camera", "look at me", "how do i look"]
+exact = true
+tool = "describe_camera"
+
+
+[[rule]]
+match = ["show glass health", "show the mirror health", "show system health"]
+tool = "show_widget"
+args = { target = "sender/glass/health" }
+
+[[rule]]
+match = ["run the morning scene", "start the morning scene", "show the morning scene"]
+tool = "run_saved_scene"
+args = { name = "morning" }
+
+[[rule]]
+match = ["stop the scene", "end the scene", "stop the morning scene"]
+tool = "run_saved_scene"
+args = { action = "stop" }
+
+[[rule]]
+match = ["what's for dinner", "what is for dinner", "show tonight's dinner"]
+tool = "geekpadeats"
+args = { what = "tonight" }
+
+[[rule]]
+match = ["show this week's meals", "show the weekly meal plan", "show the meal plan"]
+tool = "geekpadeats"
+args = { what = "week" }
+
+[[rule]]
+match = ["show the grocery cart", "show my grocery cart", "what's in the grocery cart"]
+tool = "geekpadeats"
+args = { what = "cart" }
+
+# ---- outfits (issue #57): the getting-dressed asks answer at once from his saved kits. The
+# wardrobe writes (add, remove, wore) carry his words about the kit, so they stay with the model.
+# push_after sends any ask about a time beyond now — tomorrow, tonight, Friday, the weekend — and
+# any occasion-shaped ask ("... to the wedding", "... for work") to the model, which has the
+# tool's tomorrow form and can say what it doesn't know; a rule answering "what should I wear on
+# Friday" with today's weather would be a confident lie (review on #59). kill_words leave a
+# negation with the model, same shape as the #26 hide rules.
+[[rule]]
+match = ["what should i wear", "what do i wear", "what to wear", "pick an outfit", "suggest an outfit", "outfit suggestion", "outfit ideas"]
+tool = "outfit"
+args = { action = "suggest" }
+push_after = ["tomorrow", "tonight", "later", "next", "this", "on", "to", "for", "and"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "know"]

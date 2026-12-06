@@ -1,0 +1,994 @@
+# Regression cases from real turns (logs/turns-*.jsonl): what was said, as transcribed, and
+# where it should go. Mishearings are kept on purpose: they're what she actually hears.
+#
+#   route = "wake" | "model" | "rule: <the rule's first phrase>" | "timer: <seconds>s [label]"
+#         | "relay: send <agent>" | "relay: read <agent>" | "relay: clarify"
+#   referent = who "him"/"her" means at the time (optional)
+#   tools = for model cases, tools she must call; [] = none (checked by `glassd eval model`)
+#   overheard = true: heard without her name in the follow-up window
+#   not_for_me = for overheard cases, whether she should stay silent
+#   after = what she said just before (for follow-ups that need it)
+#
+# `cargo test` checks every route against glassd.toml and rules.toml. `glassd eval model` runs
+# the model cases through the real model with tools that don't do anything. `glassd eval
+# harvest` prints new logged turns as stubs: fix their route/tools to what *should* happen.
+
+# ---- rules: the fast path, as logged
+[[case]]
+say = "what is the weather like"
+route = "rule: what's the weather"
+[[case]]
+say = "Albedo Help."
+route = "model"
+tools = []
+[[case]]
+say = "Albedo, what are my agents doing?"
+route = "model"
+[[case]]
+say = "Albedo, what are my notifications?"
+route = "rule: what did i miss"
+[[case]]
+say = "Albedo turn off."
+route = "rule: turn off"
+[[case]]
+say = "Albedo, go to sleep."
+route = "rule: go to sleep"
+[[case]]
+say = "Albedo, what's the weather?"
+route = "rule: what's the weather"
+[[case]]
+say = "help"
+route = "model"
+tools = []
+[[case]]
+say = "Albedo go to sleep."
+route = "rule: go to sleep"
+[[case]]
+say = "Albedo clear the screen."
+route = "rule: clear the screen"
+[[case]]
+say = "Albedo, what's on screen right now?"
+route = "rule: what is on screen"
+[[case]]
+say = "And the weather."
+route = "rule: what's the weather"
+[[case]]
+say = "Albedo clear my notes."
+route = "rule: clear my notes"
+[[case]]
+say = "Albedo show the weather widget."
+route = "rule: pin the weather"
+[[case]]
+say = "Show me my widgets."
+route = "rule: show my widgets"
+[[case]]
+say = "Albedo what widgets are available."
+route = "rule: show my widgets"
+[[case]]
+say = "pin the weather in the top right."
+route = "rule: pin the weather in the top right"
+[[case]]
+say = "Here are close the widget drawer."
+route = "rule: close widgets"
+[[case]]
+say = "pin the weather in the top right"
+route = "rule: pin the weather in the top right"
+[[case]]
+say = "Albedo what widgets are available?"
+route = "rule: show my widgets"
+[[case]]
+say = "Albedo clear the note."
+route = "rule: got it"
+[[case]]
+say = "Albedo stop listening."
+route = "rule: go to sleep"
+[[case]]
+say = "weather ever."
+route = "rule: what's the weather"
+[[case]]
+say = "Go to sleep."
+route = "rule: go to sleep"
+[[case]]
+say = "add the weather widget at the top right"
+route = "rule: pin the weather in the top right"
+[[case]]
+say = "what's on screen"
+route = "rule: what is on screen"
+[[case]]
+say = "Albedo pin the weather in the bottom left."
+route = "rule: pin the weather in the bottom left"
+[[case]]
+say = "Albedo what time is it?"
+route = "rule: what time is it"
+[[case]]
+say = "pin the weather in the bottom left"
+route = "rule: pin the weather in the bottom left"
+[[case]]
+say = "Albedo clear the screen"
+route = "rule: clear the screen"
+[[case]]
+say = "Albedo, unpimed weather."
+route = "rule: what's the weather"
+[[case]]
+say = "Albedo clear that view."
+route = "rule: got it"
+[[case]]
+say = "Albedo clear that note."
+route = "rule: got it"
+[[case]]
+say = "Turn off."
+route = "rule: turn off"
+[[case]]
+say = "Stop listening."
+route = "rule: go to sleep"
+
+# ---- messaging agents (relay.rs)
+[[case]]
+say = "Send a hello message to Hermes."
+route = "relay: send hermes"
+[[case]]
+say = "I want you to send a hello to Hermes, please."
+route = "relay: send hermes"
+[[case]]
+say = "Now send a hello to Hermes."
+route = "relay: send hermes"
+[[case]]
+say = "Albedo, ask Hermes what we've been working on."
+route = "relay: send hermes"
+[[case]]
+say = "Albedo, ask Hermes again what we're working on."
+route = "relay: send hermes"
+[[case]]
+say = "Albedo, are you getting messages from Hermes?"
+route = "relay: read hermes"
+[[case]]
+say = "Albedo, ask Chrome if he's hooked up correctly now please."
+route = "relay: send hermes"
+referent = "hermes"
+[[case]]
+say = "reach out to Hermes right now."
+route = "relay: send hermes"
+[[case]]
+say = "Ask him what Nintendo games we worked on today."
+route = "relay: send hermes"
+referent = "hermes"
+[[case]]
+say = "Albedo Ask Hermes for a Status Report."
+route = "relay: send hermes"
+[[case]]
+say = "Have Hermes look into why the weather is wrong"
+route = "model"
+tools = ["hermes"]
+[[case]]
+say = "Tell Hermes the clock should be bigger."
+route = "relay: send hermes"
+[[case]]
+say = "Update yourself"
+route = "model"
+tools = ["hermes"]
+[[case]]
+say = "Ask Hermes for a status report."
+route = "relay: send hermes"
+[[case]]
+say = "What do you miss your whatever tell fucking Hermes about it ?"
+route = "relay: send hermes"
+[[case]]
+say = "I'm trying to get you to message Hermes anything at all."
+route = "relay: send hermes"
+[[case]]
+say = "Ask her for a pingback please."
+route = "relay: send hermes"
+referent = "hermes"
+[[case]]
+say = "Albedo asked Hermes what he's working on."
+route = "relay: send hermes"
+[[case]]
+say = "Ask her me what we were doing yesterday."
+route = "relay: send hermes"
+referent = "hermes"
+[[case]]
+say = "Did you get word back from Hermes?"
+route = "relay: read hermes"
+# nobody to be "him"
+[[case]]
+say = "Ask him what Nintendo games we worked on today."
+route = "relay: clarify"
+[[case]]
+say = "why didn't you ask Hermes"
+route = "model"
+referent = "hermes"
+[[case]]
+say = "don't send anything to Hermes"
+route = "model"
+referent = "hermes"
+[[case]]
+say = "Albedo, tell me a joke."
+route = "model"
+referent = "hermes"
+[[case]]
+say = "can you ask what time it is"
+route = "model"
+referent = "hermes"
+
+# ---- the model: which tools it must call. Some of these she got wrong at the time.
+[[case]]
+say = "Turn off your closed-capiting."
+route = "model"
+tools = ["set_captions"]
+[[case]]
+say = "Please put the captions back on."
+route = "model"
+tools = ["set_captions"]
+[[case]]
+say = "Subtitles on."
+route = "rule: subtitles on"
+[[case]]
+say = "Albedo, turn off the subtitles."
+route = "rule: subtitles off"
+[[case]]
+say = "Can you switch it to the Japanese audio?"
+route = "model"
+tools = ["video"]
+[[case]]
+say = "English subtitles please."
+route = "model"
+tools = ["video"]
+[[case]]
+say = "Albedo stop listen."
+route = "rule: go to sleep"
+[[case]]
+say = "I turn yourself off."
+route = "model"  # misheard; "turn off" is exact now, so she works out it was for her
+tools = ["set_mode"]
+[[case]]
+say = "Albedo started two minutes timer."
+route = "timer: 120s"
+[[case]]
+say = "Albedo started timer for one minute."
+route = "timer: 60s"
+[[case]]
+say = "Albedo, can you clear out your notes?"
+route = "model"
+tools = ["dismiss_note"]
+[[case]]
+say = "Read me the note from Hermes."
+route = "model"
+tools = ["read_notes"]
+[[case]]
+say = "Albedo, even note that I need to feed the cat."
+route = "model"
+tools = ["create_note"]
+[[case]]
+say = "Can you be a little more flirtatious?"
+route = "model"  # already in SOUL.md from when it was asked, so no change is needed
+
+# written: a lasting change the soul doesn't have yet
+[[case]]
+say = "From now on, call me captain."
+route = "model"
+tools = ["update_soul"]
+[[case]]
+say = "Albedo what do you know about?"
+route = "model"  # her memories are in the prompt; no tool needed
+[[case]]
+say = "Can you pin the weather please?"
+route = "model"
+tools = ["configure_widget"]
+[[case]]
+say = "Albedo, please pin a weather widget."
+route = "model"
+tools = ["configure_widget"]
+[[case]]
+say = "Hide the weather widget."
+route = "rule: hide the weather"
+[[case]]
+say = "Albedo, hide all the widgets."
+route = "model"
+tools = ["configure_widget"]
+[[case]]
+say = "Albedo, take that off screen."
+route = "model"
+tools = ["dismiss_screen"]
+[[case]]
+say = "Clear the view."
+route = "model"
+tools = ["dismiss_screen"]
+[[case]]
+say = "tell me a fun fact about owls"
+route = "model"
+tools = []
+[[case]]
+say = "Albedo. Tell me a joke."
+route = "model"
+tools = []
+[[case]]
+say = "Albedo, what kind of memory should you have?"
+route = "model"
+tools = []
+[[case]]
+say = "What's the best game on Nintendo Switch?"
+route = "model"
+tools = []
+
+# ---- timers: parsed without the model (timers.rs)
+[[case]]
+say = "Albedo, set a pasta timer for twelve minutes."
+route = "timer: 720s pasta"
+
+[[case]]
+say = "Timer for an hour and a half."
+route = "timer: 5400s"
+
+[[case]]
+say = "Set a timer."
+route = "model"  # no duration: she asks how long
+
+# ---- the follow-up window: heard without her name. Room talk gets no answer; follow-ups do.
+# (Written for this, since ignored talk was never logged before.)
+[[case]]
+say = "Honey, did you feed the cat?"
+after = "It's 54 and cloudy right now, with rain likely after three."
+route = "model"
+overheard = true
+not_for_me = true
+
+[[case]]
+say = "No, the other one, the blue cup."
+after = "It's 54 and cloudy right now, with rain likely after three."
+route = "model"
+overheard = true
+not_for_me = true
+
+[[case]]
+say = "He said he'd be here by six."
+after = "It's 54 and cloudy right now, with rain likely after three."
+route = "model"
+overheard = true
+not_for_me = true
+
+[[case]]
+say = "Tell me another one."
+after = "Why don't skeletons fight each other? They don't have the guts."
+route = "model"
+overheard = true
+not_for_me = false
+
+[[case]]
+say = "Can you make it shorter?"
+after = "Owls can't move their eyes in their sockets, so they turn their heads up to two hundred seventy degrees instead. Their ears sit at different heights, which lets them find prey by sound alone in total darkness."
+route = "model"
+overheard = true
+not_for_me = false
+
+# ---- help by topic (abilities.toml)
+[[case]]
+say = "What can you do with agents?"
+route = "model"
+tools = []
+
+[[case]]
+say = "Albedo, how do I set a timer?"
+route = "model"
+tools = []
+
+[[case]]
+say = "How do I get to Chicago?"
+route = "model"
+
+# ---- abilities.toml examples that go to the model
+[[case]]
+say = "Make the forecast big"
+route = "model"
+tools = ["configure_widget"]
+
+[[case]]
+say = "Show the forecast"
+route = "model"
+tools = ["configure_widget"]
+
+[[case]]
+say = "Show my agenda"
+route = "model"
+tools = ["configure_widget"]
+
+[[case]]
+say = "Leave a note that the plants need water"
+route = "model"
+tools = ["create_note"]
+
+[[case]]
+say = "Put my shopping list up: eggs, milk, coffee"
+route = "model"
+tools = ["put_widget"]
+
+[[case]]
+say = "Make it glitch"
+route = "model"
+tools = ["glitch"]
+
+[[case]]
+say = "Remember that my sister is Sam"
+route = "model"
+tools = ["remember"]
+
+[[case]]
+say = "Be a little more sarcastic"
+route = "model"
+tools = ["update_soul"]
+
+[[case]]
+say = "What do you know about me?"
+route = "model"  # her memories are in the prompt; no tool needed
+
+# ---- the wake word alone
+[[case]]
+say = "Albedo."
+route = "wake"
+
+# ---- the mirror's media: bare commands go to the video if one's on (media), never the Sonos
+[[case]]
+say = "Albedo volume up."
+route = "rule: turn the music up"
+[[case]]
+say = "pause"
+route = "rule: pause"
+[[case]]
+say = "Albedo, what volume is the mirror at?"
+route = "model"
+tools = ["volume"]
+[[case]]
+say = "Albedo set the volume to 90%."
+route = "model"
+tools = ["volume"]
+[[case]]
+say = "That's a classic. Albedo. Turn it up."
+route = "model"
+tools = ["volume"]
+[[case]]
+say = "Set the volume to 70"
+route = "model"
+tools = ["volume"]
+[[case]]
+say = "Play Cowboy Bebop"
+route = "model"
+tools = ["video"]
+[[case]]
+say = "Put on lofi from YouTube"
+route = "model"
+tools = ["video"]
+[[case]]
+say = "Watch season 2 episode 3 of Firefly"
+route = "model"
+tools = ["video"]
+[[case]]
+say = "Stop the show"
+route = "rule: turn off the video"
+[[case]]
+say = "Pause the Sonos"
+route = "rule: pause the sonos"
+[[case]]
+say = "Turn up the kitchen"
+route = "model"
+tools = ["music"]
+
+# ---- tonight's misroutes (2026-11-23)
+[[case]]
+say = "Turn off that video."
+route = "rule: turn off the video"
+[[case]]
+say = "Turn off the video."
+route = "rule: turn off the video"
+[[case]]
+say = "Albedo, play the movie Aliens."
+route = "model"
+tools = ["video"]
+
+# ---- music (Sonos)
+[[case]]
+say = "Albedo, what's playing?"
+route = "rule: what's playing"
+[[case]]
+say = "Albedo pause the music"
+route = "rule: pause the music"
+[[case]]
+say = "Albedo, skip this song."
+route = "rule: next song"
+[[case]]
+say = "Albedo turn it up"
+route = "rule: turn the music up"
+[[case]]
+say = "Pause the music in the kitchen"
+route = "model"
+tools = ["music"]
+[[case]]
+say = "Albedo, set the living room volume to 20."
+route = "model"
+tools = ["music"]
+
+# ---- to-dos (Things 3)
+[[case]]
+say = "Albedo, what's on my list?"
+route = "rule: what's on my list"
+[[case]]
+say = "Albedo what do I have to do today"
+route = "rule: what's on my list"
+[[case]]
+say = "Add call the vet to my list"
+route = "model"
+tools = ["todo"]
+[[case]]
+say = "Check off the water bill"
+route = "model"
+tools = ["todo"]
+[[case]]
+say = "Remind me to fix the gate today"
+route = "model"
+tools = ["todo"]
+[[case]]
+say = "Show the inference dashboard"
+route = "model"
+tools = ["web"]
+[[case]]
+say = "What pages can you show?"
+route = "model"
+tools = ["web"]
+[[case]]
+say = "What page is up?"
+route = "model"
+tools = ["web"]
+[[case]]
+say = "Show me the New York Times"
+route = "model"
+tools = ["web"]
+[[case]]
+say = "What are the headlines?"
+route = "model"
+tools = ["web"]
+[[case]]
+say = "What's on Hacker News?"
+route = "model"
+tools = ["web"]
+
+[[case]]
+say = "Albedo, who is George Bush?"
+after = "George H. W. Bush was the 41st president of the United States."
+route = "model"
+tools = ["wikipedia"]
+
+# ---- saved scenes: list, save from the corners, run on the next walk-up
+[[case]]
+say = "What scenes do I have?"
+route = "model"
+tools = ["run_saved_scene"]
+[[case]]
+say = "Save this as Evening"
+route = "model"
+tools = ["run_saved_scene"]
+[[case]]
+say = "Show Morning when I walk up"
+route = "model"
+tools = ["run_saved_scene"]
+
+# ---- pictures, full screen
+[[case]]
+say = "Show me a picture of a capybara"
+route = "model"
+tools = ["show_picture"]
+[[case]]
+say = "What does the Eiffel Tower look like at night?"
+route = "model"
+tools = ["show_picture"]
+# ---- Geekpad Eats writes: the kitchen chat and the live cart
+[[case]]
+say = "We're out of tortillas"
+route = "model"
+tools = ["geekpadeats"]
+[[case]]
+say = "Add salsa to the cart"
+route = "model"
+tools = ["geekpadeats"]
+[[case]]
+say = "Put tacos on Thursday"
+route = "model"
+tools = ["geekpadeats"]
+[[case]]
+say = "Take the salsa out of the cart"
+route = "model"
+tools = ["geekpadeats"]
+
+# ---- camera phrasing (2026-12-03): these missed the rule and fell to the model, which
+# denied having a camera at all; issue #8
+[[case]]
+say = "albedo, tell me what you see."
+route = "rule: what do you see"
+[[case]]
+say = "albedo, use your camera."
+route = "rule: use your camera"
+[[case]]
+say = "albedo, what do you see right now?"
+route = "rule: what do you see"
+[[case]]
+say = "albedo, look at me."
+route = "rule: use your camera"
+[[case]]
+say = "albedo, how do I look?"
+route = "rule: use your camera"
+# "what can you see" sat in the get_screen rule too and the screen rule won (first match),
+# so she read widget reports at him instead of the camera; issue #8
+[[case]]
+say = "albedo, what can you see?"
+route = "rule: what do you see"
+# but a screen named in the same breath is a screen question: the screen rule (first) owns it
+[[case]]
+say = "albedo, what can you see on screen?"
+route = "rule: what is on screen"
+[[case]]
+say = "albedo, what can you see on the screen?"
+route = "rule: what is on screen"
+# the agent path now carries a describe_camera tool: her only way to see the room when a
+# camera ask addressed to her falls to the model. Said to her by name, so the camera is open.
+[[case]]
+say = "albedo, describe what's in front of you."
+route = "model"
+after = "I can show the room and describe what's in it."
+tools = ["describe_camera"]
+# a follow-up without her name, right after she spoke, still gets the camera: withholding it
+# there is why "take a picture" and "demonstrate it" went nowhere or off to Hermes (2026-12-04)
+[[case]]
+say = "Describe what's in front of you."
+route = "model"
+overheard = true
+after = "I can show the room and describe what's in it."
+tools = ["describe_camera"]
+[[case]]
+say = "Okay, so demonstrate the first one."
+route = "model"
+overheard = true
+after = "Today brought three new things: asking what I can see now looks through the camera and describes the room, asking what to wear picks an outfit from your wardrobe to suit the weather, and I keep my own changelog so you can ask what's new."
+tools = ["describe_camera"]
+
+# ---- camera phrasing must not fire on these: "don't use your camera" and "don't look at me"
+# are commands NOT to capture, and "how do I look up ..." is a question, not a request for a
+# photo. The exact rule and the word-count limit keep them off describe_camera (the last one
+# reaches the help page for weather, as it did before this rule existed).
+[[case]]
+say = "albedo, don't use your camera."
+route = "model"
+[[case]]
+say = "albedo, did you use your camera?"
+route = "model"
+[[case]]
+say = "albedo, don't look at me."
+route = "model"
+[[case]]
+say = "albedo, how do I look up the weather?"
+route = "model"
+tools = []
+
+# ---- the multi-day forecast by name (issue #11): he asks for it in days, and it means the
+# week board, not today. The short forms ride the rule; his long full-screen request goes to
+# the model, which must show the widget full screen (the tool answers with the week board).
+[[case]]
+say = "albedo, show the five day forecast."
+route = "rule: show the seven day forecast"
+[[case]]
+say = "albedo, five day forecast."
+route = "rule: five day forecast"
+[[case]]
+say = "albedo, close the five day forecast."
+route = "model"  # the bare rule is exact: acting on the board is the model's, not a re-open
+[[case]]
+say = "albedo, can you put the five-day forecast full screen, please?"
+route = "model"
+tools = ["show_widget"]
+
+# ---- "stop talking" ends her turn and the conversation, never her volume (2026-12-03: the model
+# set her voice to 0 and she stayed mute)
+[[case]]
+say = "Stop talking."
+route = "rule: stop talking"
+[[case]]
+say = "albedo, be quiet."
+route = "rule: stop talking"
+[[case]]
+say = "Shut up."
+route = "rule: stop talking"
+[[case]]
+say = "can you stop talking about the weather"
+route = "model"
+
+# ---- pinned widgets sharing a corner, by voice (2026-12-03: a pin stays put; when they outgrow the
+# corners he picks which take turns)
+[[case]]
+say = "Rotate the dinners and the Christmas countdown in the top left"
+route = "model"
+tools = ["rotate_widgets"]
+[[case]]
+say = "albedo, let the music and the dinners share the top right corner"
+route = "model"
+tools = ["rotate_widgets"]
+[[case]]
+say = "stop rotating the top left"
+route = "model"
+tools = ["rotate_widgets"]
+
+# ---- hiding the weather instead of hearing it (issue #23): the ask rule's bare "weather"
+# shortform swallowed the verb and read the forecast aloud (turns-2026-12-03.jsonl 18:00-18:01).
+# His words, as logged.
+[[case]]
+say = "Albedo, hide the weather."
+route = "rule: hide the weather"
+[[case]]
+say = "Remove weather."
+route = "rule: hide the weather"
+[[case]]
+say = "Remove the weather widget."
+route = "rule: hide the weather"
+[[case]]
+say = "remove the seven-day forecast widget."
+route = "model"  # ASR split "seven-day" into three words: past the rule's slack, the model hides it
+tools = ["configure_widget"]
+[[case]]
+say = "remove the seven day forecast widget."
+route = "model"  # still model's: 'seven day' pushes the widget name past any hide rule's slack
+tools = ["configure_widget"]
+[[case]]
+say = "weather."
+route = "rule: what's the weather"
+
+# ---- the slack must not read past the named card, and a negation is never an act (review on #26)
+[[case]]
+say = "hide the weather forecast."
+route = "rule: hide the weather forecast"
+[[case]]
+say = "hide weather and forecast."
+route = "model"  # two cards: a hide rule may not fire on one of them
+tools = ["configure_widget"]
+[[case]]
+say = "don't hide the weather."
+route = "model"  # kill_words: the negation falls through, it must not act
+tools = []
+[[case]]
+say = "don’t hide the weather."
+route = "model"  # a typed curly apostrophe is the same negation: voice::words straightens it
+tools = []
+[[case]]
+say = "Albedo, turn off the glass."
+route = "rule: turn off"
+[[case]]
+say = "Albedo, turn off."
+route = "rule: turn off"
+[[case]]
+say = "Turn off the weather."
+route = "model"  # used to put the mirror to sleep: a widget named means hide it (#25)
+tools = ["configure_widget"]
+[[case]]
+say = "Albedo, turn off the glass health."
+route = "model"  # 2026-12-03 17:53 Whisper heard "turn off the glass, help" and she ran a saved scene
+tools = ["configure_widget"]
+[[case]]
+say = "Albedo, show me the technical scene."
+route = "model"  # his saved scene, not a built-in look (2026-12-03 17:01 she put up the orb)
+tools = ["run_saved_scene"]
+[[case]]
+say = "Tell Hermes I'm playing Grand Theft Auto 6 now."
+route = "relay: send hermes"
+# ---- the mirror's own changelog (issue #60): "what's new" reads CHANGELOG.md aloud
+[[case]]
+say = "What's new?"
+route = "rule: what's new"
+[[case]]
+say = "Albedo, what changed?"
+route = "rule: what's new"
+[[case]]
+say = "Albedo, read me the changelog."
+route = "rule: what's new"
+[[case]]
+say = "Any updates to the glass lately?"
+route = "model"  # past the rule's two-word slack: the model answers with the changelog tool
+tools = ["whats_new"]
+[[case]]
+say = "Albedo, what's new on the glass?"
+route = "rule: what's new"
+[[case]]
+say = "What's new in tech?"
+route = "model"  # a news question, not the mirror's changelog (review on #61)
+[[case]]
+say = "What's new with Hermes?"
+route = "model"  # he wants his Hermes jobs (review on #61)
+[[case]]
+say = "What's new on Netflix?"
+route = "model"  # the video world, not the glass (review on #61)
+[[case]]
+say = "Update the changelog."
+route = "model"  # an acting verb never earns the read-aloud rule (review on #61)
+[[case]]
+say = "What's New York like?"
+route = "model"  # exact: slack after "what's new" must not eat place names (review on #61)
+[[case]]
+say = "What's New Year's Eve?"
+route = "model"  # exact: nor holidays (review on #61)
+[[case]]
+say = "What is New Zealand's capital?"
+route = "model"  # exact (review on #61)
+[[case]]
+say = "What changed your mind?"
+route = "model"  # exact: "what changed" + a tail is ordinary speech (review on #61)
+[[case]]
+say = "What's new today?"
+route = "rule: what's new today"
+
+# ---- outfits (issue #57): the getting-dressed asks, and the shapes that must stay with the model
+[[case]]
+say = "What should I wear?"
+route = "rule: what should i wear"
+[[case]]
+say = "What do I wear today?"
+route = "rule: what should i wear"
+[[case]]
+say = "What can you do with outfits?"
+route = "model"
+tools = []
+[[case]]
+say = "Help me pick an outfit."
+route = "rule: what should i wear"  # "help me pick an outfit" stays a doing, not a help page
+[[case]]
+say = "don't tell me what to wear."
+route = "model"  # kill_words: the negation falls through, it must not act (#26 shape)
+tools = []
+[[case]]
+say = "I know what to wear."
+route = "model"  # kill_words "know": ordinary speech must not spin the wheel (review on #59)
+tools = []
+[[case]]
+say = "What should I wear tomorrow?"
+route = "model"  # push_after: tomorrow is the tool's when=tomorrow form, not today's pick
+tools = ["outfit"]
+[[case]]
+say = "What should I wear to the wedding?"
+route = "model"  # an occasion is worth weighing: the model with the wardrobe, not the today rule
+tools = ["outfit"]
+[[case]]
+say = "What should I wear for work?"
+route = "model"  # push_after "for": an occasion shaped like this one is the model's too
+tools = ["outfit"]
+[[case]]
+say = "What should I wear on Friday?"
+route = "model"  # push_after "on": a rule answering a Friday ask with today's weather lies
+tools = ["outfit"]
+[[case]]
+say = "What should I wear tonight?"
+route = "model"
+tools = ["outfit"]
+[[case]]
+say = "What should I wear this weekend?"
+route = "model"
+tools = ["outfit"]
+[[case]]
+say = "Help me figure out what to wear."
+route = "model"  # the doing, not a help page: no keyword survives that would open Outfits help
+tools = ["outfit"]
+[[case]]
+say = "Add the fleece kit to my outfits."
+route = "model"  # a wardrobe write carries his words for the kit
+tools = ["outfit"]
+[[case]]
+say = "I'll wear that one."
+route = "model"  # picks the suggestion just offered; the tool rests it for a few days
+tools = ["outfit"]
+[[case]]
+say = "Show my outfits."
+route = "model"
+tools = ["outfit"]
+[[case]]
+say = "Remove the fleece kit."
+route = "model"
+tools = ["outfit"]
+
+# ---- "close the weather" is an act on the view, not an ask (2026-12-03 21:03, issue #64):
+# the ask rule's bare "weather" shortform swallowed the verb and read the forecast aloud.
+# The close forms ride first; a named card or widget still goes to the model, as does a
+# negation. His words, as logged.
+[[case]]
+say = "Close the weather."
+route = "rule: close the weather"
+[[case]]
+say = "albedo, close the weather."
+route = "rule: close the weather"  # the wake name is stripped before routing
+[[case]]
+say = "dismiss the weather."
+route = "rule: close the weather"
+[[case]]
+say = "close the weather widget."
+route = "model"  # push_after "widget": hide the named widget, don't close some other view
+tools = ["configure_widget"]
+[[case]]
+say = "close the weather card."
+route = "model"
+tools = ["configure_widget"]
+[[case]]
+say = "close weather card."
+route = "model"  # three words: inside the bare drawer-close shortform's slack, so that shortform must not own it either
+tools = ["configure_widget"]
+[[case]]
+say = "don't close the weather."
+route = "model"  # kill_words: a negation never acts
+tools = []
+[[case]]
+say = "don’t close the weather."
+route = "model"  # typed curly apostrophe, same negation
+tools = []
+[[case]]
+say = "what's the weather."
+route = "rule: what's the weather"  # plain asks still fire instant: no kill word in sight
+[[case]]
+say = "how's the weather."
+route = "rule: what's the weather"
+[[case]]
+say = "What's new today on Netflix?"
+route = "model"  # the time tail must stay exact too (review round 3 on #61)
+[[case]]
+say = "What's new this week on Netflix?"
+route = "model"  # review round 3 on #61
+[[case]]
+say = "What's new lately with Hermes?"
+route = "model"  # review round 3 on #61
+[[case]]
+say = "What's new today in tech?"
+route = "model"  # review round 3 on #61
+[[case]]
+say = "What changed today at work?"
+route = "model"  # review round 3 on #61
+[[case]]
+say = "What's new?"
+route = "rule: what's new"
+overheard = true
+# the rule matches overheard talk too, but handle() holds whats_new back on an overheard
+# turn the way it holds the camera rules: room talk of "what's new?" earns no changelog
+# reading (review on #61)
+
+[[case]]
+say = "Go back 30 seconds"
+route = "model"
+tools = ["video"]
+
+# ---- issue #83: the bare "widget list"/"widget drawer" shortforms must not swallow
+# close/hide asks (logged 15:44: "Close the widget list." x2 re-opened the catalog; the
+# show rule won on first-match before the close rule ran). Every word length of the shape.
+[[case]]
+say = "Close the widget list."
+route = "rule: close widgets"
+[[case]]
+say = "close widget list"
+route = "rule: close widgets"
+[[case]]
+say = "Hide the widget list."
+route = "rule: close widgets"
+[[case]]
+say = "dismiss the widget list"
+route = "rule: close widgets"
+[[case]]
+say = "Close the widget drawer."
+route = "rule: close widgets"
+[[case]]
+say = "Hide the widget drawer."
+route = "rule: close widgets"
+[[case]]
+say = "Close the widget catalog."
+route = "rule: close widgets"
+[[case]]
+say = "Show the widget list."
+route = "rule: show my widgets"
+[[case]]
+say = "widget list"
+route = "rule: show my widgets"
+[[case]]
+say = "widget drawer"
+route = "rule: show my widgets"
+[[case]]
+say = "open widgets"
+route = "rule: show my widgets"
+[[case]]
+say = "The widget list is still up."
+route = "model"
+tools = []

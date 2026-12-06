@@ -1,0 +1,59 @@
+[package]
+name = "glassd"
+version = "0.1.0"
+edition = "2024"
+
+# The household's own integrations, as plugins (src/plugins/): all on by default, so the mirror in
+# the bedroom builds as it always has. Another household builds with only what it uses:
+#   cargo build --release --no-default-features --features things,sonos
+# A plugin compiled in can still be turned off for one mirror with [plugins] disabled in glassd.toml.
+[features]
+default = ["household"]
+household = ["things", "sonos", "eats", "outfits", "pulse", "prometheus"]
+things = []      # Things 3's Today list through things.http
+sonos = []       # Sonos speakers: the music tool and the now-playing widget
+eats = []        # Geekpad Eats: dinners and the King Soopers cart
+outfits = []     # the spoken wardrobe and weather-fitted picks
+pulse = []       # the Pulse dashboard widgets
+prometheus = []  # readouts.toml widgets from Prometheus
+
+[dependencies]
+anyhow = "1.0.104"
+axum = { version = "0.8.9", features = ["ws"] }
+base64 = "0.22"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+cpal = "0.18.2"
+futures-util = "0.3.34"
+hound = "3.5.1"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+jiff = "0.2.38"
+realfft = "3.5.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream", "multipart", "query", "rustls"] }
+rrule = "0.14.0"
+rumqttc = "0.25.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_ignored = "0.1.14"
+serde_json = "1.0.154"
+sonora = "0.2.0"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-tungstenite = "0.29"
+toml = "1.1.8"
+tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tract-onnx = "0.23.9"
+webrtc-vad = "0.4.0"
+
+# Deliberate: an axum handler's Err is a whole Response, which is big by design, so the 26 sites
+# clippy counted are all the same fact about the framework rather than 26 mistakes. Silencing it per
+# function would be 26 lines of noise saying the same thing. too_many_arguments is NOT allowed here --
+# it sits on the three functions that earn it, so a new long argument list is still a finding.
+[lints.clippy]
+result_large_err = "allow"
+
+# The echo canceller is real-time DSP: keep dependencies optimized even in dev builds.
+[profile.dev.package."*"]
+opt-level = 3
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

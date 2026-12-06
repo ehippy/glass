@@ -1,0 +1,23 @@
+[Unit]
+Description=Claude Code Remote Control outpost on the mirror (~/glass)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/glass
+# --spawn is explicit so it never stops to ask. At most two sessions: the Pi is busy rendering
+# the mirror. default permission mode: tool calls ask for approval in the app.
+ExecStart=%h/.local/bin/claude remote-control --name "Glass Pi" --spawn same-dir --capacity 2 --permission-mode default
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+StandardInput=null
+# It exits after ~10 minutes without network, or if the login lapses; come back on its own.
+Restart=always
+RestartSec=30
+# Never at the mirror's expense.
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryHigh=1200M
+
+[Install]
+WantedBy=default.target

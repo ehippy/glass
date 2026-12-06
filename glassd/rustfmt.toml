@@ -1,0 +1,4 @@
+# The compact style this codebase already writes: wide lines, short items kept on one line. So
+# `cargo fmt --check` is a rule that holds instead of a 1073-line diff nobody could ever review.
+max_width = 120
+use_small_heuristics = "Max"

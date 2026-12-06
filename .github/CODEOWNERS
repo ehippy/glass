@@ -1,0 +1,7 @@
+# A code owner reviews these (branch protection: "require review by a code owner"). They decide
+# what a pull request has to pass and what reaches a mirror, so a pull request that edits CI down
+# to nothing, or the deploy, still needs one.
+
+/.github/                 @ehippy
+/tools/glass-deploy.sh    @ehippy
+/tools/pi-build.sh        @ehippy

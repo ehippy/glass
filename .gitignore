@@ -1,0 +1,61 @@
+# Rust build output
+glassd/target/
+
+# What she remembers about the household, and her turn logs: personal, written at runtime
+glassd/memory.md
+glassd/logs/
+
+# Notes from other agents, and the secret they need to send them
+glassd/notes.json
+glassd/notify.token
+glassd/tokens.toml
+glassd/calendar.url
+glassd/things.secret
+glassd/hermes.secret
+
+.DS_Store
+
+# External widget state
+glassd/widgets.json
+glassd/widgets.json.tmp
+/widgets.json
+/widgets.json.tmp
+
+# Household widget display preferences
+**/widgets.preferences.json
+**/widgets.preferences.json.tmp
+**/widgets.rotations.json
+**/widgets.rotations.json.tmp
+
+# Python hook/test caches
+__pycache__/
+
+# Pending agent replies and delivery deduplication
+glassd/relay-replies.json
+glassd/relay-replies.json.tmp
+glassd/hermes-history.json
+glassd/hermes-history.json.tmp
+
+# Demo recordings (tools/record.mjs): large, made on demand
+demo/*.mp4
+
+# Household center display preference
+**/widgets.center.json
+**/widgets.center.json.tmp
+
+# What shows were watched, and where mpv left off in each file
+glassd/video-progress.json
+glassd/video-positions/
+
+# Household saved scenes
+**/saved-scenes.json
+**/saved-scenes.json.tmp
+**/quiet-hours.txt
+**/quiet-hours.tmp
+**/eats.token
+
+**/speech-corrections.json
+**/speech-corrections.tmp
+
+# The household's private overlay: its own checkout (see household.md)
+/household

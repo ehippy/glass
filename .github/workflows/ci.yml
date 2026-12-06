@@ -1,0 +1,141 @@
+name: CI
+
+# The check every pull request has to pass, whoever (or whatever agent) wrote it. It holds no
+# secrets and has no route to any mirror: green here means the tests pass, never that anything
+# went live. This file is a code owner's to change (.github/CODEOWNERS), so a pull request can't
+# widen what checks it has to pass.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 13 * * *"   # 13:17 UTC: a nightly over main, release build included
+
+permissions:
+  contents: read
+
+# the seat pushes as it works; never spend a runner on a commit it has already moved past
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # a zone that isn't UTC, since the agenda measures a day in one; the suite must mean the same in
+  # any zone, and the TZ=UTC run below is what keeps it honest.
+  TZ: America/New_York
+
+jobs:
+  glassd:
+    name: glassd (cargo test, clippy)
+    runs-on: ubuntu-24.04-arm   # arm64, the architecture the Pi compiles and runs on
+    container:
+      # the same image tools/pi-build.sh builds the deployable binary in, so CI compiles what the
+      # mirror runs rather than a build for some other machine
+      image: rust:1-trixie
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: what cpal links against
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends libasound2-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: glassd
+      - name: cargo test
+        # evals/turns.toml's routes are checked here against the shipped glassd.toml and
+        # rules.toml: no model, no microphone, no network. The #[ignore]d tests need a real model
+        # server and network, so they're run by hand where there is one (cargo test -- --ignored).
+        working-directory: glassd
+        run: cargo test --locked
+      - name: cargo test with the host in UTC
+        # nothing in the suite may depend on what zone the machine happens to be set to
+        working-directory: glassd
+        env: { TZ: UTC }
+        run: cargo test --locked
+      - name: cargo test with none of the household's plugins
+        # the core and the always-built plugins stand on their own (glassd/src/plugins/): a
+        # household that builds with --no-default-features gets a mirror that compiles and passes
+        working-directory: glassd
+        run: cargo test --locked --no-default-features
+      - name: the binary boots on the shipped config and a subcommand exits
+        # the same smoke the removed help center used to give: glassd loads glassd.toml, routes
+        # to a subcommand and returns. help-json died with 50cf95c; a step calling it now starts
+        # the whole daemon and hangs the job to its 25m limit (issue #91).
+        working-directory: glassd
+        run: cargo run --locked -q -- glassd.toml token list > /dev/null
+      - name: clippy and rustfmt aren't in the image
+        # rust:1-trixie ships cargo, rustc and the standard library; this is also what a future
+        # `cargo fmt --check` step needs, and a missing component here would otherwise hide behind
+        # the advisory step below
+        run: rustup component add clippy rustfmt
+      - name: cargo clippy (advisory until the standing warnings are cleaned up)
+        working-directory: glassd
+        continue-on-error: true
+        run: cargo clippy --all-targets --locked --quiet
+
+  page:
+    name: page (node tests, syntax)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: the shared widget model and the full-screen view
+        run: node --test tests/*.test.cjs
+      - name: every script parses
+        # page/*.js is one scope split across files and loaded in the order pixels.html lists them;
+        # a syntax error in any one is a black mirror, and node --test never reads them
+        run: |
+          set -e
+          for f in page/*.js widget-system.js display-stage.js video-stage.js tools/*.mjs tests/*.cjs; do
+            node --check "$f" || { echo "^ syntax: $f"; exit 1; }
+          done
+
+  configs:
+    name: configs, docs, scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: the shell and python the mirror is run with parse
+        run: |
+          set -e
+          for f in tools/*.sh; do sh -n "$f" || { echo "^ syntax: $f"; exit 1; }; done
+          python3 -m py_compile hooks/*.py vision/*.py
+      - name: and so does this workflow
+        # the kind of mistake a green push doesn't tell you about until a job fails to start
+        run: |
+          set -e
+          curl -fsSL -o /tmp/actionlint.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
+          /tmp/actionlint -no-color
+
+  release:
+    name: the release build the mirror runs
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: glassd
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: rust:1-trixie
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends libasound2-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: glassd
+      - name: cargo build --release
+        # the artifact tools/pi-build.sh copies to the Pi; nightly because it costs minutes and a
+        # green debug test run says most of what a PR needs to know
+        working-directory: glassd
+        run: cargo build --release --locked
+      - name: cargo audit (crates.io security advisories, advisory only)
+        working-directory: glassd
+        continue-on-error: true
+        run: cargo install cargo-audit --locked --quiet && cargo audit

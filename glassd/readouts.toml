@@ -1,0 +1,40 @@
+# Readouts from the homelab's Prometheus ([prometheus] in glassd.toml), one widget each.
+# Re-read every poll, so edit while running. Every query should come back as one series.
+#
+#   id = widget id (sender/prometheus/<id>)     kind = stat | list | meter | trend     label = caption
+#   stat:  value = text with {name} for each of queries = { name = "PromQL" }; decimals = 0;
+#          {name:k} writes a count as 35, 1.2k or 390k
+#   list:  rows = [{ text, value }] (up to 5), values filled like a stat's; empty rows left out
+#   meter: query, min (0), max (100), unit      trend: query over range_minutes (60), unit
+#   show_if = shown only while this comes back non-zero (unset: always)
+#   busy_if = activity tier while this comes back non-zero (otherwise ambient)
+#   size    = small | medium | large (otherwise the kind's own)
+#   icon    = a Bootstrap Icons name (icons.getbootstrap.com), e.g. thermometer-half
+
+[[readout]]
+id = "temps"
+kind = "stat"
+label = "Inside"
+icon = "thermometer-half"
+value = "{inside}°"
+# outside is the forecast's "Now": one place for it
+queries = { inside = 'hass_climate_current_temperature_celsius{entity="climate.hallway"} * 9 / 5 + 32' }
+
+# ---- an AI server: llama.cpp's own metrics and Lemonade's GPU gauge.
+# Shown while there's been any generation in the last three hours, each row with its history as
+# a sparkline; up in the activity tier only while it's working right now.
+[[readout]]
+id = "ai"
+kind = "list"
+label = "AI server"
+icon = "cpu"
+rows = [
+  { text = "Speed", value = "{speed} tok/s", trend = 'sum(rate(llamacpp:tokens_predicted_total[5m])) / sum(rate(llamacpp:tokens_predicted_seconds_total[5m]))' },
+  { text = "Hourly", value = "{per_hour:k}", trend = 'sum(rate(llamacpp:tokens_predicted_total[10m])) * 3600' },
+  { text = "GPU", value = "{gpu}%", trend = 'max(lemonade_gpu_usage_percent)' },
+  { text = "Cache", value = "{cache}%", trend = 'sum(increase(llamacpp:prompt_tokens_cached_total[15m])) / (sum(increase(llamacpp:prompt_tokens_cached_total[15m])) + sum(increase(llamacpp:prompt_tokens_total[15m]))) * 100' },
+  { text = "Today", value = "{today:k} tokens", trend = 'sum(increase(llamacpp:tokens_predicted_total[1h]))', trend_minutes = 1440 },
+]
+queries = { speed = 'sum(rate(llamacpp:tokens_predicted_total[5m])) / sum(rate(llamacpp:tokens_predicted_seconds_total[5m]))', per_hour = 'sum(rate(llamacpp:tokens_predicted_total[10m])) * 3600', gpu = 'max(lemonade_gpu_usage_percent)', cache = 'sum(increase(llamacpp:prompt_tokens_cached_total[1h])) / (sum(increase(llamacpp:prompt_tokens_cached_total[1h])) + sum(increase(llamacpp:prompt_tokens_total[1h]))) * 100', today = 'sum(increase(llamacpp:tokens_predicted_total[24h]))' }
+show_if = 'sum(increase(llamacpp:tokens_predicted_total[3h])) > 0'
+busy_if = '(sum(llamacpp:requests_processing) > 0) or (max(lemonade_gpu_usage_percent) > 5)'

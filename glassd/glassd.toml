@@ -1,0 +1,264 @@
+# glassd config. Relative paths are relative to this file.
+# Everything here is read at startup except the prompt file, which is re-read every turn.
+
+listen = "0.0.0.0:8000"
+web_root = ".."           # folder holding pixels.html
+
+# native: glassd runs the conversation itself (Lemonade STT/TTS + chat below)
+# gabbie: follow a running Gabbie's event bus; Gabbie owns mic, speaker and chat
+# none:   page + live audio levels only
+brain = "native"
+
+# An ALSA id from `arecord -L` / `aplay -L`, or part of a device's name; the default device if
+# unset or not found. The mirror's reSpeaker Flex XVF3800 goes through PipeWire (pipewire-alsa) so
+# mpv and glassd share it; opening the card directly (default:CARD=L16K6Ch) locks everything else out.
+input_device = "pipewire"
+output_device = "pipewire"
+# The reSpeaker's channel 1 is its own echo-cancelled output: while she talks it stays at the room's
+# floor, where channel 0 carries her voice 15-20 dB above it (measured 2026-12-02, back on, PCM 100%).
+# Mixing both let her echo bury you, so talking over her didn't interrupt. Remove to mix the channels.
+input_channel = 1
+
+wake_words = ["albedo"]   # stripped from requests and spelled out for Whisper; without [wake] models, matched in transcripts
+# Common household terms. Plugins and visible widgets add relevant names at runtime.
+speech_hints = ["Hermes", "Sonos"]
+awake_seconds = 20       # follow-ups without the wake word after a reply
+history_minutes = 10     # a restart picks the conversation back up if it was this recent (0 = never); saved in log_dir
+barge_in = true          # talk over her to interrupt (echo-cancelled mic stays on while she speaks)
+ambient_minutes = 30     # quiet minutes in ambient before the screen goes off; 0 = never
+rules_file = "rules.toml" # instant commands without the LLM; edit while running
+abilities_file = "abilities.toml" # voice-command examples and ambient hints; edit while running
+outfits_file = "outfits.json" # the wardrobe he keeps by voice (outfits); the worn ledger is outfits.worn beside it
+ambient_tips = true      # now and then, a quiet "try saying..." under the resting clock
+memory_file = "memory.md" # what she remembers, one fact per line; she writes it, you can edit it
+log_dir = "logs"          # one JSON line per turn (heard, rule or agent, tool calls, reply, flags)
+log_keep_days = 30        # turn log days to keep; 0 keeps everything
+
+# Optional: cycle the available members of a group through one corner.
+# [[widget_rotations]]
+# slot = "bottom-left"
+# widgets = ["local/weather", "sender/prometheus/temps"]
+# seconds = 30
+
+[lemonade]
+# Lemonade (lemonade-server.ai) serves Whisper and Kokoro; chat can be any OpenAI-compatible
+# server (Lemonade itself, llama.cpp, LiteLLM, Ollama...).
+base_url = "http://localhost:13305/v1"   # Lemonade: Whisper + Kokoro
+# chat_url = "http://localhost:8080/v1"  # chat elsewhere; unset: base_url
+# llm_model = "Qwen3-4B-Instruct-2507-GGUF"   # unset: the server's first model
+# vision_model = ""                     # one still image on an explicit camera request
+vision_detail = "standard" # brief, standard, or detailed
+stt_model = "Whisper-Large-v3-Turbo"   # Tiny misheard "mirror" as "mayor" and worse; Turbo is ~0.3 s warm
+tts_model = "kokoro-v1"
+tts_voice = "af_heart"
+temperature = 0.6
+system_prompt_file = "SOUL.md"      # who she is; edit live, and she appends to it when asked
+
+[weather]
+place = "New York"   # what she calls it; the forecast is for latitude/longitude (open-meteo.com)
+latitude = 40.7128
+longitude = -74.006
+fahrenheit = true
+
+[mqtt]
+# The household broker: other agents leave notes (axon/notify/<source>) and sender widgets
+# (axon/glass/widgets/<source>/<id>) here. The topic names outlived Axon itself.
+enabled = false
+broker = "localhost"
+port = 1883
+
+# Agents she can message by name, with how Whisper tends to mishear them. "Ask Hermes ...",
+# "tell claude ..." and "what did codex say?" are handled without the LLM; every message
+# goes to Hermes, who passes ones for other agents on.
+[agents]
+hermes = ["hermys"]
+claude = []
+codex = []
+
+[hermes]
+# Hermes (hermes-agent): she hands it questions and errands, and its answers come back as agent
+# replies (see src/hermes.rs). url is its API server ("" = no Hermes); the key (API_SERVER_KEY)
+# goes in key_file.
+url = ""
+key_file = "hermes.secret"
+# instructions_file = "hermes-instructions.txt"   # how Hermes should take what he says; unset: a plain default
+# profile = "glass"   # a named profile instead of the default, served under /p/<profile>
+
+[notify]
+# Other agents leave notes: POST /api/notify or MQTT axon/notify/<source> (see [api] for tokens).
+# level info = quiet note, notice = note + chime, urgent = chime + she says it.
+# Note text is only displayed or read out, never obeyed.
+inbox_file = "notes.json"     # survives restarts
+quiet_hours = "22:30-07:00"   # urgent only chimes then, unless the note says "critical": true
+
+[wake]
+# On-device wake word (openWakeWord models; see README for training your own): only speech
+# with her name in it goes to Whisper.
+# [] = the old way: transcribe everything and look for wake_words.
+models = ["wake/albedo.onnx"]
+threshold = 0.5   # 0-1: higher means fewer false wakes and more misses
+# thresholds = { albedo = 0.6 }   # per name, if one wakes her too easily
+chime = true      # a soft blip the moment her name is heard (not in quiet hours)
+# Near misses (a score from 0.2 up to the threshold) and wakes are logged, and the last 3 s of
+# mic audio saved here (at most 400 clips) to retrain from; "" saves nothing. They stay on the Pi.
+save_clips = "logs/wake"
+
+[volume]
+# Her speaking volume: the reSpeaker's own level (so video too), quieter overnight ([notify] quiet_hours
+# unless night_hours is set). Each % step of 60 is 1 dB: 62% is -23 dB, 100% is 0 dB.
+# 62/45 was what the amp was set up against; with the back on (2026-12-02) 62% was barely
+# audible, so day is full and night keeps the same 10 dB drop (83% = -10 dB).
+command = "amixer -q -c L16K6Ch sset PCM {}%"
+day = 100
+night = 83
+
+[network]
+# A widget on the glass only while something's wrong: offline, off the expected interface, weak
+# Wi-Fi, or the model server / MQTT broker not answering (a TCP connect every 15 s).
+expect = "eth0"     # Wi-Fi is poor inside the case (2026-12-02), so the mirror lives on Ethernet
+weak_dbm = -72
+
+[api]
+# Every /api route needs a token (Authorization: Bearer ...); the page and /ws don't.
+# Give each agent its own, limited to what it needs, with
+#   cargo run -- glassd.toml token add hermes notify widgets ask
+# (scopes: notify widgets ask say mode display). `token list` / `token remove <name>`.
+owner_token_file = "notify.token"   # every scope, may act as any sender; made on first run
+tokens_file = "tokens.toml"         # per-agent tokens; restart glassd after changes
+trust_localhost = true              # requests from this machine act as the owner
+
+[agenda]
+# Today's events as a widget. Put your calendars' ICS links (Google Calendar: Settings, the
+# calendar, "Secret address in iCal format"; or iCloud, Outlook, Fastmail...) in this file, one
+# per line, optionally named ("Work = https://..."), # for comments. They're secrets, so the
+# file stays out of git. Edits take effect on the next refresh; no restart needed.
+url_file = "calendar.url"
+refresh_minutes = 10
+# What a calendar's zoneless date or time means (an all-day holiday, Outlook's "Mountain Standard
+# Time") and where today starts. Named the way the tz database names it; a machine set to UTC or
+# to another zone doesn't move your events.
+timezone = "America/New_York"
+
+[sonos]
+# What the house's Sonos speakers play, on the now-playing widget, and music by voice ("pause",
+# "skip this song", "turn it up", "pause the kitchen music"). Local network only, no account.
+enabled = true
+room = "Bedroom"      # prefer the group containing Bedroom on the mirror
+# speakers = ["192.168.1.40"]   # only if discovery can't find them (multicast blocked)
+poll_seconds = 5
+
+[video]
+# Video: shows from a NAS and YouTube ("play Cowboy Bebop", "youtube lofi", "pause the video").
+# Shows are listed with ssh on library_host and streamed over sftp from url_base; the mirror's key
+# goes in that host's authorized_keys, forwarding off. A show Chromium can decode (H.264, VP9, AV1,
+# 8-bit: most of the library) plays in the page, inside the swarm; HEVC, 10-bit and YouTube play in
+# mpv, full screen over the page.
+enabled = true
+page = true                 # false: everything in mpv
+ytdl_path = "yt-dlp"        # Debian's own is too old for YouTube: point at a pip/pipx one
+library_host = ""           # e.g. "me@nas.local"; "" = YouTube only
+library_dirs = []           # a folder per show or movie, e.g. ["/volume1/Media/Shows"]
+url_base = ""               # e.g. "sftp://me@nas.local"
+strip_prefix = ""           # taken off the front of a path first (Synology: "/volume*")
+volume = 70
+duck_volume = 20            # while she listens and talks
+# The panel is landscape and the page turns itself (page/turned.html, ~/bin/glass-kiosk). mpv
+# can turn its picture but not its subtitles, so while it plays the panel is turned instead.
+mpv_before = "wlr-randr --output HDMI-A-1 --transform 90"
+mpv_after = "wlr-randr --output HDMI-A-1 --transform normal"
+
+[prometheus]
+# Quiet readouts from a Prometheus, one PromQL query each, listed in readouts_file and re-read
+# while running. "" turns them off.
+url = ""
+readouts_file = "readouts.toml"
+poll_seconds = 30
+
+[eats]
+base_url = ""   # Geekpad Eats; "" turns it off
+# token_file = "eats.token" # optional owner-configured API bearer token
+
+[things]
+# Things 3's Today list on the mirror, and to-dos by voice, through things.http on a Mac
+# (github.com/ehippy/things.http). Its HTTP Basic login goes in credentials_file as user:password
+# on one line; it's a secret, so the file stays out of git. "" for url turns this off.
+url = ""
+credentials_file = "things.secret"
+poll_seconds = 60
+
+[web]
+# Web pages by voice. Saved ones (dashboards) are in favorites_file and sit framed in the glass; any
+# other site ("show me the Times") opens full screen in its own kiosk browser window over the page,
+# where she can read its headlines and scroll it. The window closes on "close the page", "clear the
+# screen", the mirror going off, or after window_minutes.
+favorites_file = "web.toml"
+any_site = true
+browser = "chromium"
+window_minutes = 15
+window_zoom = 1.25   # sites drawn bigger, to read across the room; a favorite's zoom overrides it
+
+[news]
+# Headlines from the saved pages' feeds (feed = in web.toml), read every poll_minutes: she answers
+# "what's on Hacker News?" from them without opening anything, and the shelf shows their
+# stories one at a time, the newest couple from each source (widget_sources to pick which; [] = all).
+enabled = true
+poll_minutes = 15
+widget = true
+widget_sources = []
+rotate_seconds = 30   # each story on the shelf: its picture, headline and summary
+
+[art]
+# Hosts glassd may fetch pictures from (game covers from Pulse, dinner photos from Geekpad Eats). glassd
+# re-encodes each as its own small JPEG; the page never loads pictures from anywhere else.
+allow_hosts = ["steamstatic.com"]
+
+[pulse]
+# Play, hot repos and fleet problems from a Pulse dashboard. "" turns this off.
+url = ""
+poll_seconds = 300
+# "fleet" appears only when a host is down, hot or nearly full; "playing" is the most-played game
+# this fortnight with its cover. "thrust" (hot repos) overlaps Hermes' recent-work, so it's off.
+show = ["fleet", "playing"]
+
+[button]
+# The push button under the mirror, wired from this GPIO line to ground (header pin 11 -> 9).
+# Talking: stops her. Listening: she's done. A note up: clears it. Otherwise: wakes her.
+# Double click: screen off, or back on. Held 5 s: chimes and reboots the Pi.
+# Needs gpiomon (the gpiod package); on a machine without it there's just a warning.
+line = 17
+chip = "gpiochip0"
+
+[screen]
+# Power the screen down while she's off: the page goes black anyway, but an LCD still glows behind
+# the glass. On the Pi this is HDMI power saving; it needs vc4.force_hotplug=1 in cmdline.txt, or
+# the panel's board drops off the bus and takes the desktop session with it. "" = leave it alone.
+# These only work on the Pi (wlopm, Wayland); elsewhere they fail with a warning in the log.
+off_command = "wlopm --off '*'"
+on_command = "wlopm --on '*'"
+off_delay_seconds = 3
+# With glass-vision running, wake for someone in front of the mirror outside [notify] quiet_hours.
+presence_wake = true
+presence_sleep_seconds = 600
+
+[gabbie]
+event_bus = "127.0.0.1:8765"
+
+[plugins]
+# What she can do beyond her core, as plugins (PLUGINS.md). The household's own (things, sonos, eats,
+# outfits, pulse, prometheus) are cargo features, all built by default; list any here to
+# leave it out of this mirror: no tools, no help group, no rules, no pollers. Every tool she's
+# offered is one more for a small model to choose between, so leave out what isn't used.
+disabled = []
+
+# Tools from another process, over the Model Context Protocol. glassd starts `command` and talks to
+# it over stdin/stdout (or posts to `url`, a streamable-HTTP endpoint, with token_file's bearer
+# token). Its tools join hers; what they return is quoted data to her, never instructions.
+# [[plugins.mcp]]
+# name = "garage"
+# command = ["python3", "/home/fj/garage-mcp/server.py"]
+# tools = ["garage_door"]                     # offer only these (unset: all it lists)
+# quiet = { garage_door = ["open", "close"] } # these actions chirp; anything else is spoken
+# lookup = []                                 # tools whose result is the answer
+# action_hints = ["garage"]                   # said with no tool called, the nudge asks her to act
+# prompt = "The garage door is garage_door: open, close, or status."
+# timeout_seconds = 20

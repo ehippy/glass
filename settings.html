@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Glass settings</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#101216;color:#f0f1f4;font:16px system-ui,sans-serif}
+  main{width:min(100% - 32px,700px);margin:28px auto 64px}
+  h1{font-size:32px;margin:0 0 16px} h2{font-size:20px;margin:0 0 14px}
+  section,form.connect{background:#191d24;border:1px solid #333946;border-radius:14px;padding:16px;margin:14px 0}
+  label{display:block;color:#c3cbd7;font-size:14px;margin:0 0 12px}
+  input,select,button{font:inherit;min-height:44px;border:1px solid #465063;border-radius:8px}
+  input,select{display:block;width:100%;margin-top:5px;padding:8px;background:#12151b;color:#f0f1f4}
+  button{padding:8px 13px;background:#28364a;color:#e5edf7;cursor:pointer}
+  button.primary{background:#c0dcff;color:#121b28;border-color:#c0dcff;font-weight:650}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #a3ccfc;outline-offset:3px}
+  button:disabled{opacity:.52;cursor:wait}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .pair,.map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+  .map label{border:1px dashed #465063;border-radius:8px;padding:9px}
+  #status{min-height:24px;margin:8px 0;color:#afd4ae;overflow-wrap:anywhere}
+  #status.error{color:#ffb4ac}
+</style>
+</head>
+<body>
+<main>
+  <h1>Glass settings</h1>
+  <form class="connect" id="connect">
+    <label>Owner token<input id="token" type="password" autocomplete="off" spellcheck="false" required></label>
+    <div class="row"><button class="primary">Connect</button><button id="disconnect" type="button" hidden>Disconnect</button></div>
+  </form>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="controls" hidden>
+    <section>
+      <h2>Screen</h2>
+      <div class="row"><button type="button" data-mode="ambient">Screen on</button><button type="button" data-mode="off">Screen off</button></div>
+    </section>
+    <section>
+      <h2>Quiet hours</h2>
+      <form id="quietForm">
+        <div class="pair">
+          <label>Starts<input id="quietStart" type="time"></label>
+          <label>Ends<input id="quietEnd" type="time"></label>
+        </div>
+        <div class="row"><button class="primary">Save schedule</button><button id="disableQuiet" type="button">Disable quiet hours</button></div>
+      </form>
+    </section>
+    <section id="holidaySection" hidden>
+      <h2>Holiday mode</h2>
+      <form id="holidayForm">
+        <label>Holiday look<select id="holidayMode"></select></label>
+        <p id="holidayNow"></p>
+        <div class="row"><button class="primary">Save holiday mode</button></div>
+      </form>
+    </section>
+    <section>
+      <h2>Widget placement</h2>
+      <form id="widgetForm">
+        <label>Widget<select id="widget" required></select></label>
+        <div class="pair">
+          <label>Corner<select id="slot"></select></label>
+          <label>Size<select id="size"><option value="">Automatic</option><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>
+        </div>
+        <div class="row">
+          <button class="primary" name="action" value="show">Show and pin</button>
+          <button name="action" value="unpin">Automatic</button>
+          <button name="action" value="hide">Hide</button>
+          <button name="action" value="reset">Reset</button>
+        </div>
+      </form>
+    </section>
+    <section>
+      <h2>Saved scenes</h2>
+      <form id="sceneForm">
+        <label>Load a scene<select id="scenes"></select></label>
+        <label>Scene name<input id="sceneName" required maxlength="40" autocomplete="off"></label>
+        <div class="pair">
+          <label>Brightness (%)<input id="brightness" type="number" min="8" max="100" value="35" required></label>
+          <label>Duration (seconds)<input id="seconds" type="number" min="5" max="3600" value="180" required></label>
+        </div>
+        <div class="map" id="sceneSlots"></div>
+        <p><button type="button" id="copyLayout">Use visible corner widgets</button></p>
+        <div class="row"><button class="primary" value="save">Save scene</button><button value="run">Run saved scene</button><button value="arm">Run on next walk-up</button></div>
+      </form>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const corners = ['top-left','top-right','bottom-left','bottom-right'];
+const title = slot => slot.replace('-', ' ').replace(/^./, c=>c.toUpperCase());
+let token = '', settings = null;
+
+function status(message, error=false){
+  const target = byId('status');
+  target.textContent = message;
+  target.classList.toggle('error',error);
+}
+async function request(path, method='GET', data){
+  const headers = {Authorization:'Bearer '+token};
+  if (data !== undefined) headers['Content-Type']='application/json';
+  const response = await fetch(path,{method,headers,cache:'no-store',...(data === undefined ? {} : {body:JSON.stringify(data)})});
+  if (!response.ok) throw Error((await response.text()) || `Request failed (${response.status})`);
+  return response.headers.get('content-type')?.includes('application/json') ? response.json() : null;
+}
+function options(select, items, blank){
+  const selected = select.value;
+  select.replaceChildren(...(blank ? [new Option(blank,'')] : []),...items.map(({id,name})=>new Option(name,id)));
+  if ([...select.options].some(option=>option.value===selected)) select.value=selected;
+}
+function renderWidget(){
+  const pref = settings.preferences[byId('widget').value] || {};
+  byId('slot').value= pref.slot || '';
+  byId('size').value= pref.size || '';
+}
+function renderScene(inventory, name){
+  const scene = settings.scenes[name];
+  byId('sceneName').value=name;
+  byId('brightness').value=scene ? Math.round(scene.brightness*100) : 35;
+  byId('seconds').value=scene?.seconds || 180;
+  const location = new Map(Object.entries(scene?.widgets || {}).map(([id,slot])=>[slot,id]));
+  for (const slot of corners){
+    const select = byId('scene-'+slot);
+    const id=location.get(slot);
+    options(select,id && !inventory.some(w=>w.id===id) ? [...inventory,{id,name:id}] : inventory,'Empty');
+    select.value=id || '';
+  }
+}
+function renderHoliday(){
+  const h = settings.holiday;
+  byId('holidaySection').hidden = !h;
+  if (!h) return;
+  options(byId('holidayMode'),[{id:'auto',name:'Automatic (each look in its season)'},{id:'off',name:'Off'},
+    ...h.looks.map(l=>({id:l.id,name:l.name+', always'}))]);
+  byId('holidayMode').value=h.mode;
+  const now = h.looks.find(l=>l.id===h.current);
+  byId('holidayNow').textContent = now ? now.name+' is up now.' : 'No holiday look is up now.';
+}
+async function load(){
+  settings = await request('/api/settings');
+  const dates = settings.quiet_hours.split('-');
+  byId('quietStart').value=dates[0] || '';
+  byId('quietEnd').value=dates[1] || '';
+  renderHoliday();
+  options(byId('widget'),settings.widgets);
+  renderWidget();
+  options(byId('scenes'),Object.keys(settings.scenes).map(id=>({id,name:id})),'New scene');
+  renderScene(settings.widgets,byId('scenes').value);
+  byId('controls').hidden=false;
+  byId('disconnect').hidden=false;
+}
+async function perform(message, action){
+  try { await action(); status(message); }
+  catch(error){ status(error.message,true); }
+}
+
+options(byId('slot'),corners.map(id=>({id,name:title(id)})),'Use current corner');
+for (const slot of corners){
+  const label=document.createElement('label');
+  label.append(title(slot));
+  const select=document.createElement('select');
+  select.id='scene-'+slot;
+  label.append(select);
+  byId('sceneSlots').append(label);
+}
+byId('connect').onsubmit = event => {
+  event.preventDefault();
+  token=byId('token').value.trim();
+  perform('Connected to Glass',async () => { await load(); byId('token').value=''; });
+};
+byId('disconnect').onclick = () => {
+  token=''; settings=null;
+  byId('controls').hidden=true;
+  byId('disconnect').hidden=true;
+  byId('token').value='';
+  status('Disconnected');
+};
+document.querySelectorAll('[data-mode]').forEach(button => {
+  button.onclick=()=>perform('Screen command sent',()=>request('/api/mode','POST',{mode:button.dataset.mode}));
+});
+byId('quietForm').onsubmit = event => {
+  event.preventDefault();
+  const from=byId('quietStart').value, to=byId('quietEnd').value;
+  if (!from || !to){ status('Enter both a start and an end time.',true); return; }
+  perform('Quiet hours saved',()=>request('/api/settings/quiet-hours','PUT',{window:from+'-'+to}));
+};
+byId('disableQuiet').onclick=()=>perform('Quiet hours disabled',async ()=>{
+  await request('/api/settings/quiet-hours','PUT',{window:''});
+  byId('quietStart').value=''; byId('quietEnd').value='';
+});
+byId('holidayForm').onsubmit = event => {
+  event.preventDefault();
+  perform('Holiday mode saved',async ()=>{
+    await request('/api/settings/holiday','PUT',{mode:byId('holidayMode').value});
+    settings = await request('/api/settings'); renderHoliday();
+  });
+};
+byId('widget').onchange=renderWidget;
+byId('widgetForm').onsubmit = event => {
+  event.preventDefault();
+  const id=byId('widget').value, action=event.submitter?.value || 'show';
+  const slot=byId('slot').value, size=byId('size').value;
+  perform('Widget preference saved',async ()=>{
+    await request('/api/settings/widget','PUT',{id,action,...(action==='show' && slot ? {slot} : {}),
+      ...(action==='show' && size ? {size} : {})});
+    settings.preferences=(await request('/api/settings')).preferences;
+    renderWidget();
+  });
+};
+byId('scenes').onchange=()=>renderScene(settings.widgets,byId('scenes').value);
+byId('copyLayout').onclick=()=>perform('Current corners copied into the scene',async ()=>{
+  const screen=await request('/api/screen');
+  const reports=screen.displays.filter(d=>d.fresh && d.report?.visible && d.report?.renderer_ok!==false);
+  const kiosk=reports.find(d=>d.report.kiosk) || (reports.length===1 ? reports[0] : null);
+  if (!screen.probe_confirmed || !kiosk || kiosk.report.scene==='off') throw Error('No fresh visible mirror layout is available.');
+  if (kiosk.report.scene==='widgets' || kiosk.report.scene==='widget_catalog' || kiosk.report.scene==='widget_layout')
+    throw Error('Close the widget view to copy the active corners.');
+  const visible=new Map(kiosk.report.widgets.filter(w=>corners.includes(w.slot) && !w.preview).map(w=>[w.slot,w]));
+  for (const slot of corners){
+    const widget=visible.get(slot);
+    const select=byId('scene-'+slot);
+    const inventory=widget && !settings.widgets.some(w=>w.id===widget.id) ? [...settings.widgets,{id:widget.id,name:widget.label || widget.id}] : settings.widgets;
+    options(select,inventory,'Empty');
+    select.value=widget?.id || '';
+  }
+});
+byId('sceneForm').onsubmit = event => {
+  event.preventDefault();
+  const name=byId('sceneName').value.trim().replace(/\s+/g,' ').toLowerCase();
+  const path='/api/scenes/'+encodeURIComponent(name);
+  const action=event.submitter?.value;
+  if (action==='run' || action==='arm'){
+    perform(action==='arm' ? 'Armed for the next walk-up for two hours' : 'Scene started',
+      ()=>request(path+'/'+action,'POST'));
+    return;
+  }
+  const widgets=Object.create(null);
+  for (const slot of corners){
+    const id=byId('scene-'+slot).value;
+    if (!id) continue;
+    if (Object.hasOwn(widgets,id)){ status('Choose each widget only once.',true); return; }
+    widgets[id]=slot;
+  }
+  perform('Scene saved',async ()=>{
+    await request(path,'PUT',{brightness:Number(byId('brightness').value)/100,seconds:Number(byId('seconds').value),widgets});
+    await load();
+    byId('scenes').value=name;
+    renderScene(settings.widgets,name);
+  });
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+[
+ {
+  "js": "__mirror.feed({t:'dismiss_screen'}); __mirror.feed({t:'state',state:'ambient'}); __mirror.feed({t:'widgets',widgets:[{\"source\": \"sonos\", \"id\": \"now\", \"kind\": \"now_playing\", \"title\": \"Once in a Lifetime\", \"artist\": \"Talking Heads\", \"label\": \"Living Room\", \"expires_ms\": 1792882339551, \"priority\": 0, \"tier\": \"activity\", \"size\": \"medium\"}]}); __mirror.advance(6); 1"
+ },
+ {
+  "wait": 1500,
+  "shot": "music-widget"
+ }
+]

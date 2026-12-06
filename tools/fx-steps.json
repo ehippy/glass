@@ -1,0 +1,86 @@
+[
+ {
+  "js": "__mirror.feed({t:'state',state:'ambient'}); __mirror.feed({t:'sky',icon:'rain',wind:10,wind_dir:200,is_day:true}); __mirror.advance(8); 1",
+  "shot": "00-ambient-rain"
+ },
+ {
+  "js": "__mirror.feed({t:'state',state:'think'}); __mirror.advance(2.5); __mirror.feed({t:'heard',text:'ask Hermes for a status report'}); __mirror.advance(0.25); 'words'",
+  "shot": "01-words-0.25"
+ },
+ {
+  "js": "__mirror.advance(0.6); 1",
+  "shot": "02-words-0.85"
+ },
+ {
+  "js": "__mirror.advance(1.5); __mirror.feed({t:'relay',agent:'hermes',phase:'sending'}); __mirror.advance(0.7); 1",
+  "shot": "03-send-0.7"
+ },
+ {
+  "js": "__mirror.advance(0.4); __mirror.feed({t:'relay',agent:'hermes',phase:'delivered'}); __mirror.advance(0.15); 1",
+  "shot": "04-delivered"
+ },
+ {
+  "js": "__mirror.advance(1.5); __mirror.feed({t:'relay',agent:'claude',phase:'sending'}); __mirror.advance(0.4); __mirror.feed({t:'relay',agent:'claude',phase:'offline'}); __mirror.advance(1.3); 1",
+  "shot": "05-offline-fallback"
+ },
+ {
+  "js": "__mirror.advance(2); __mirror.feed({t:'state',state:'speak'}); __mirror.advance(2); __mirror.feed({t:'relay',agent:'hermes',phase:'reply'}); __mirror.advance(0.45); 1",
+  "shot": "06-reply-0.45"
+ },
+ {
+  "js": "__mirror.advance(0.8); 1",
+  "shot": "07-reply-1.25"
+ },
+ {
+  "js": "__mirror.advance(2); __mirror.feed({t:'state',state:'think'}); __mirror.advance(2.5); 1",
+  "shot": "08-think-before"
+ },
+ {
+  "js": "__mirror.feed({t:'thinking',phase:'words'}); __mirror.advance(0.25); 1",
+  "shot": "09-think-open"
+ },
+ {
+  "js": "__mirror.feed({t:'state',state:'speak'}); __mirror.advance(2.5); __mirror.feed({t:'say',text:'Hee hee, I am back!',ms:1500}); __mirror.advance(0.2); 1",
+  "shot": "10-laugh"
+ },
+ {
+  "js": "__mirror.advance(1); __mirror.feed({t:'say_cut'}); __mirror.advance(0.1); 1",
+  "shot": "11-barge"
+ },
+ {
+  "js": "__mirror.feed({t:'state',state:'listen'}); __mirror.advance(2.5); __mirror.feed({t:'not_for_me'}); __mirror.advance(0.45); 1",
+  "shot": "12-shrug-0.45"
+ },
+ {
+  "js": "__mirror.advance(0.7); 1",
+  "shot": "13-shrug-1.15"
+ },
+ {
+  "js": "__mirror.advance(1); __mirror.feed({t:'show',scene:'timer',hold:8,done:'pasta'}); __mirror.advance(0.5); 1",
+  "shot": "14-bell-0.5"
+ },
+ {
+  "js": "__mirror.advance(0.45); 1",
+  "shot": "15-bell-0.95"
+ },
+ {
+  "js": "__mirror.advance(3); __mirror.feed({t:'dismiss_screen'}); __mirror.feed({t:'state',state:'ambient'}); __mirror.feed({t:'notes',notes:[]}); __mirror.advance(4); __mirror.feed({t:'notes',notes:[{id:1,from:'hermes',level:'notice',title:'Package delivered to the porch',body:''}]}); __mirror.advance(0.5); 1",
+  "shot": "16-note-arrive"
+ },
+ {
+  "js": "__mirror.advance(2); __mirror.feed({t:'notes',notes:[{id:2,from:'claude',level:'urgent',title:'Build failed on main',body:''},{id:1,from:'hermes',level:'notice',title:'Package delivered to the porch',body:''}]}); __mirror.advance(0.92); 1",
+  "shot": "17-note-urgent"
+ },
+ {
+  "js": "__mirror.advance(2); __mirror.feed({t:'notes',notes:[{id:1,from:'hermes',level:'notice',title:'Package delivered to the porch',body:''}]}); __mirror.advance(0.5); 1",
+  "shot": "18-note-sweep"
+ },
+ {
+  "js": "__mirror.advance(3); __mirror.feed({t:'startup'}); document.getElementById('startup').classList.remove('run'); __mirror.advance(0.4); 1",
+  "shot": "19-startup-0.4"
+ },
+ {
+  "js": "__mirror.advance(3); 1",
+  "shot": "20-startup-3.4"
+ }
+]

@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>glass</title>
+<!-- The mirror is a portrait screen on a landscape panel. Turning the panel in the compositor
+     (kanshi's transform 90) makes labwc redraw the whole screen, turned, every frame, on the same
+     GPU the page draws with, and the page misses about one frame in five. So the panel stays
+     landscape and this page turns the mirror page instead: Chromium's own compositor draws it
+     turned as it puts the page together anyway, and labwc hands the picture straight to the panel.
+     ?turn=90 (default) or -90 picks the way round; every other parameter goes on to pixels.html. -->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; cursor: none; }
+  iframe { position: absolute; border: 0; left: 50%; top: 50%; width: 100vh; height: 100vw;
+           transform: translate(-50%, -50%) rotate(var(--turn, 90deg)); }
+</style>
+</head>
+<body>
+<iframe id="mirror" allow="autoplay; microphone; camera"></iframe>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.documentElement.style.setProperty('--turn', (+q.get('turn') || 90) + 'deg');
+  q.delete('turn');
+  document.getElementById('mirror').src = '/pixels.html' + (q.size ? '?' + q : '');
+</script>
+</body>
+</html>

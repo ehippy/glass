@@ -1,0 +1,22 @@
+# Changelog
+
+What's new on the glass, newest day first. The binary bakes this file in and she reads it
+aloud on "what's new" — so keep lines short and speakable: full sentences without a
+trailing period, no abbreviations (the voice reads every word as written), nothing that
+only makes sense on GitHub.
+
+The convention: whoever ships a change to the mirror adds or extends a bullet for it in
+the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` heading if
+it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
+when it changes something he can notice or ask about.
+
+## 2026-12-04
+- Say "show what you're doing" and a debug widget shows what she heard, each tool she uses, and what she said, as it happens in small type, so more of it fits
+- Asking what she can see now looks through the camera and describes the room
+- Ask what to wear and she picks an outfit from the wardrobe to suit the weather
+- The glass keeps its own changelog: ask what's new and she reads what changed lately
+
+## 2026-12-03
+- The TV no longer shows up as a Sonos source
+- Widget rotation deals each sweep in a shuffled order
+- Hermes jobs survive restarts and the Hermes widget shows their live progress

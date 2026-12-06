@@ -1,0 +1,17 @@
+# What the camera sees, as a widget (vision/camera_ai.py). On glass-pi:
+#   cp ~/glass/vision/glass-vision.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now glass-vision
+[Unit]
+Description=glass vision (camera, Hailo-8, "Camera sees" widget)
+After=glassd.service
+
+[Service]
+WorkingDirectory=%h/glass/vision
+ExecStart=/usr/bin/python3 %h/glass/vision/camera_ai.py
+Restart=always
+RestartSec=5
+StandardOutput=append:%h/glass/glassd/logs/vision.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

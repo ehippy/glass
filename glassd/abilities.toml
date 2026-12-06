@@ -1,0 +1,84 @@
+# Voice-command examples for display hints and the model prompt.
+#
+# Every example must actually work: `cargo test` routes each one, and any that go to the model
+# need a case in evals/turns.toml (checked with `glassd eval model`).
+#
+# Groups associated with absent plugins are omitted.
+
+[[group]]
+name = "Time & timers"
+examples = ["Set a pasta timer for 12 minutes", "How much time is left?", "What day is it?"]
+more = ["Set a timer for an hour and a half", "Cancel the timer", "What time is it?"]
+
+[[group]]
+name = "Weather & today"
+examples = ["What's the weather?", "Weather tomorrow", "Make the forecast big"]
+more = ["Good morning", "Show the seven day forecast", "Show my agenda"]
+
+[[group]]
+name = "Holidays"
+plugin = "holiday"
+examples = ["Holiday mode on", "Turn off the Christmas lights", "Holiday mode auto"]
+more = ["Is holiday mode on?", "Deck the halls"]
+
+[[group]]
+name = "Outfits"
+plugin = "outfits"
+examples = ["What should I wear?", "Add the fleece kit to my outfits.", "I'll wear that one."]
+more = ["What should I wear tomorrow?", "Show my outfits.", "Remove the fleece kit."]
+
+[[group]]
+name = "Dinner & groceries"
+plugin = "eats"
+examples = ["What's for dinner?", "We're out of tortillas", "Add salsa to the cart"]
+more = ["Show the meal plan", "Show the grocery cart", "Put tacos on Thursday", "Take the salsa out of the cart"]
+
+[[group]]
+name = "Hermes"
+plugin = "hermes"
+examples = ["Ask Hermes for a status report", "What did Hermes say?", "Tell claude the build is green"]
+more = ["Have Hermes look into why the weather is wrong", "Tell Hermes the clock should be bigger", "Update yourself"]
+
+[[group]]
+name = "To-dos"
+plugin = "things"
+examples = ["What's on my list?", "Add call the vet to my list", "Check off the water bill"]
+more = ["What do I have to do today?", "Remind me to fix the gate today"]
+
+[[group]]
+name = "Notes"
+examples = ["What did I miss?", "Leave a note that the plants need water", "Got it"]
+more = ["Show my notes", "Read my notes", "Clear my notes"]
+
+[[group]]
+name = "Screen & widgets"
+examples = ["Show me my widgets", "Put my shopping list up: eggs, milk, coffee", "Clear the screen"]
+more = ["Show the widget list", "Show the widget layout", "What's on screen?", "Pin the weather", "Rotate the dinners and the Christmas countdown in the top left", "Captions on", "Make it glitch", "What scenes do I have?", "Save this as Evening", "Show Morning when I walk up", "Show me a picture of a capybara"]
+
+[[group]]
+name = "Music"
+plugin = "sonos"
+examples = ["What's on the Sonos?", "Pause the Sonos", "Turn up the kitchen"]
+more = ["Sonos skip", "Resume the Sonos", "Pause the music in the kitchen", "Make the album art big", "Keep music in the center", "Rotate the clock and music", "Make the center automatic"]
+
+[[group]]
+name = "Video"
+plugin = "video"
+examples = ["Play Cowboy Bebop", "Put on lofi from YouTube", "Pause"]
+more = ["Watch season 2 episode 3 of Firefly", "Next episode", "Turn it up", "Set the volume to 70", "Mute the video", "Talk quieter", "What's the volume?", "Go back 30 seconds", "What's playing?", "Stop the show"]
+
+[[group]]
+name = "Web pages"
+plugin = "web"
+examples = ["Show the inference dashboard", "Show me the New York Times", "Close the page"]
+more = ["What are the headlines?", "What's on Hacker News?", "Scroll down", "Reload the page", "What pages can you show?", "What page is up?"]
+
+[[group]]
+name = "Her"
+examples = ["Remember that my sister is Sam", "Be a little more sarcastic", "Goodnight"]
+more = ["What do you know about me?", "Go to sleep", "What's new?"]
+
+[[group]]
+name = "Camera"
+examples = ["What do you see?", "Take a picture"]
+more = ["Describe what you see briefly", "Describe what you see in detail"]

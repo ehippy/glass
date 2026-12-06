@@ -784,27 +784,15 @@ impl Session {
         }
     }
 
-    async fn on_utterance(&mut self, pcm: Vec<i16>, woke: bool) {
-        if pcm.len() < MIN_UTTERANCE {
-            return;
-        }
-        let awake = self.awake();
-        // With a wake word model, speech that isn't for her is never transcribed: only what
-        // contains her name, follows it, or comes in a conversation (or with a view up to page).
-        if self.cfg.wake.enabled() && !woke && !awake && !self.called && !self.browsing() {
-            return;
-        }
-        if awake {
-            self.hub.state("think");
-        }
-        let t0 = Instant::now();
+    /// Names for Whisper to spell right: hers, what's on the glass, and what the talk is about. Only
+    /// for audio her name was heard in. The rest is often the room's noise, and on noise Whisper
+    /// answers a prompt instead of writing nothing: backlog titles came back as "On the Trail: The
+    /// End." (2026-12-05), and a bare "Hermes, Sonos." as "Grazie.", over and over (2026-12-06),
+    /// where no prompt gives the "Thank you." that is_hallucination drops.
+    fn speech_hint(&self) -> Option<String> {
         let mut catalog = self.hub.vocabulary.catalog();
         catalog.entry("gamer-backlog".into()).or_insert_with(|| self.widgets.backlog_vocabulary());
-        // What's on the glass steers spelling only when her name was heard, so the audio is speech
-        // for her. Without it, it's often the room's noise, and Whisper writes back the names it was
-        // handed: the Gamer backlog widget on screen put its titles in every hint, and "Cairn — On
-        // the Trail: Deep Water" came back as "On the Trail: The End." again and again (2026-12-05).
-        let screen = if woke { self.hub.screen_context() } else { Value::Null };
+        let screen = self.hub.screen_context();
         let displays = screen["displays"].as_array().into_iter().flatten()
             .filter(|display| display["fresh"] == true && display["visible"] == true)
             .collect::<Vec<_>>();
@@ -822,11 +810,28 @@ impl Session {
             .map(crate::widgets::name_of)
             .take(6)
             .collect::<Vec<_>>();
-        let fixed = self.cfg.wake_words.iter().filter(|_| woke).map(|w| capitalize(w))
+        let fixed = self.cfg.wake_words.iter().map(|w| capitalize(w))
             .chain(visible_names)
             .chain(self.cfg.speech_hints.iter().cloned());
         let cues = crate::plugin::registry().vocabulary_cues();
-        let prompt = crate::vocabulary::hint(fixed, &catalog, &context, &cues);
+        crate::vocabulary::hint(fixed, &catalog, &context, &cues)
+    }
+
+    async fn on_utterance(&mut self, pcm: Vec<i16>, woke: bool) {
+        if pcm.len() < MIN_UTTERANCE {
+            return;
+        }
+        let awake = self.awake();
+        // With a wake word model, speech that isn't for her is never transcribed: only what
+        // contains her name, follows it, or comes in a conversation (or with a view up to page).
+        if self.cfg.wake.enabled() && !woke && !awake && !self.called && !self.browsing() {
+            return;
+        }
+        if awake {
+            self.hub.state("think");
+        }
+        let t0 = Instant::now();
+        let prompt = if woke { self.speech_hint() } else { None };
         let text = match self.lemon.transcribe_with(&pcm, prompt.as_deref()).await {
             Ok(t) => t,
             Err(e) => {

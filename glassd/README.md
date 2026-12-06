@@ -492,7 +492,8 @@ among named widgets, configure `[[widget_rotations]]` in `glassd.toml`.
 ### Speech vocabulary
 
 `speech_hints` in `glassd.toml` is for frequently spoken household terms. Glass adds visible
-widget names and a short selection from the active catalog to Whisper's prompt. A plugin
+widget names and a short selection from the active catalog to Whisper's prompt, only for speech
+her name was heard in: on room noise, Whisper makes words up from a prompt. A plugin
 can supply its own names (`Plugin::vocabulary`) and use their aliases in its tools. The Gamer Backlog
 checklist can supply currently displayed titles. Its sender can publish the full game catalog.
 

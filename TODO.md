@@ -3,9 +3,6 @@
 Parked mirror work, in no particular order. Start one only when Patrick picks it; strike items
 through (or delete them) as they land.
 
-- **Kiddodash "today" view.** The day from kiddodash (`~/Projects/kiddodash`) on the glass. Check
-  the scope with Patrick first: an earlier call ruled out kid-schedule widgets ("I know that stuff
-  in my bones").
 - **More art.** Pictures are done (79ad6b7). Left: particle portraits, pictures sent by agents, and
   video art. Widgets never render sender HTML or images (see [WIDGETS.md](WIDGETS.md)), so this needs
   a page-owned design.
@@ -38,10 +35,6 @@ through (or delete them) as they land.
   (Patrick 2026-12-05)
 
 ## Done
-
-- **geekpadeats on the mirror.** Tonight, the week's meals and the cart on the glass; by voice the
-  kitchen chat ("we're out of tortillas", "put tacos on Thursday") and the live King Soopers cart
-  (add, remove), through geekpadeats' new API writes (cf456a1). Checkout stays Patrick's.
 
 - **Saved scenes.** Save and run named layouts with brightness and duration. Morning shows the clock, weather, and first appointment. Scenes can be armed for a single walk-up through the phone or API, and by voice she lists, runs, saves (from the current corners) and arms them (a6bafe4).
 

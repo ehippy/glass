@@ -122,7 +122,7 @@
 'use strict';
 const byId = id => document.getElementById(id);
 const corners = ['top-left','top-right','bottom-left','bottom-right'];
-const mirrorSlots = ['top-left','top-right','center','bottom-left','bottom-right','shelf','shelf-left','shelf-right'];
+const mirrorSlots = ['top-left','top-right','center','shelf','shelf-left','shelf-right','bottom-left','bottom-right'];
 const title = slot => ({shelf:'Whole shelf','shelf-left':'Left shelf','shelf-right':'Right shelf'})[slot]
   || slot.replace('-', ' ').replace(/^./, c=>c.toUpperCase());
 let sceneSlots = corners;

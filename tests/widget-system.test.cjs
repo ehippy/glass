@@ -104,6 +104,8 @@ test('expiry, main-scene suppression, off and countdown completion',()=>{
  assert.equal(countdownText(now+23*3600000+59*60000,now),'23:59:00');
  assert.equal(countdownText(now+(6*24+22)*3600000+1800000,now),'6d 22h');   // 166.5 hours
  assert.equal(countdownText(now+7*86400000,now),'7d');
+ assert.equal(countdownText(now+18*86400000+23*3600000,now),'18d 23h');
+ assert.equal(countdownText(now+366*86400000,now),'366d');
 });
 
 test('corner text uses a crisp canvas and countdown digits keep fixed positions',()=>{

@@ -165,6 +165,17 @@ kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 match = ["unpin the weather", "unpin weather", "unpin my weather", "unpin the weather widget", "unpin today's weather", "unpin todays weather"]
 tool = "configure_widget"
 args = { target = "local/weather", action = "unpin" }
+push_after = ["and", "forecast"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
+
+# the board unpins by the same names it pins by — including "the weather forecast",
+# which must never reach the today card (the pair this PR exists to separate)
+[[rule]]
+match = ["unpin the forecast", "unpin forecast", "unpin my forecast", "unpin the forecast widget", "unpin the weather forecast", "unpin weather forecast", "unpin the seven day forecast", "unpin the seven-day forecast"]
+tool = "configure_widget"
+args = { target = "local/forecast", action = "unpin" }
+push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 
 # The seven-day forecast is its own widget, and pinning it was a model hop while
 # weather had rules — the asymmetry that let the two near-synonyms drift onto

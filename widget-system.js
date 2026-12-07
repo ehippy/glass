@@ -130,7 +130,16 @@
     // place; only the hours fallback (older states) starts with a Now column, and then a
     // separate weather corner would say it twice — unless the household pinned it, which always wins
     const skyHours = (s.sky && s.sky.hours) || [];
-    const skyWeek = ((s.sky && s.sky.week) || []).map(d => ({label:d.day, temp:d.hi, icon:d.icon}));
+    // '7' means seven columns on the shelf's ~70 px each: a detail role never grows, and
+    // "Tomorrow" at 14 px only barely fits — so column two speaks its weekday when it can
+    const skyWeek = ((s.sky && s.sky.week) || []).map(d => {
+      let label = d.day;
+      if (label === 'Tomorrow'){
+        const dt = d.date ? new Date(d.date + 'T12:00:00') : null;
+        label = dt && !Number.isNaN(dt.getTime()) ? dt.toLocaleDateString('en-GB', {weekday:'short'}) : 'Tmrw';
+      }
+      return {label, temp:d.hi, icon:d.icon};
+    });
     const boardShowsNow = skyHours.length > 0 && skyWeek.length === 0;
     const weatherPinned = !!prefs['local/weather']?.pinned;
     if (s.weather && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !boardShowsNow)){

@@ -2326,8 +2326,11 @@ mod tests {
             }
         }
         // "today's weather" unpins too, and a negated pin never reads the question aloud
-        let rule = match_rule(&rules.rules, &w("unpin today's weather")).expect("unpin today's weather matched no rule");
+        let mut rule = match_rule(&rules.rules, &w("unpin today's weather")).expect("unpin today's weather matched no rule");
         assert_eq!(rule.args.as_ref().and_then(|a| a["target"].as_str()), Some("local/weather"));
+        assert_eq!(rule.args.as_ref().and_then(|a| a["action"].as_str()), Some("unpin"));
+        rule = match_rule(&rules.rules, &w("unpin the weather forecast")).expect("unpin the weather forecast matched no rule");
+        assert_eq!(rule.args.as_ref().and_then(|a| a["target"].as_str()), Some("local/forecast"));
         assert_eq!(rule.args.as_ref().and_then(|a| a["action"].as_str()), Some("unpin"));
         for said in ["don't pin weather", "do not pin the weather"] {
             let tool = match_rule(&rules.rules, &w(said)).and_then(|r| r.tool.as_deref());

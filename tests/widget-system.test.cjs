@@ -114,7 +114,8 @@ test('corner text uses a crisp canvas and countdown digits keep fixed positions'
  const path={beginPath(){},moveTo(){},lineTo(){},arc(){},fill(){},stroke(){},save(){},restore(){},rect(){},clip(){}};
  const g={...path,roundRect(){},setTransform(){},clearRect(x,y,w,h){
    ink=ink.filter(mark=>mark.x<x || mark.x>x+w || mark.y<y || mark.y>y+h);
- },measureText(text){return {width:text.length*12}},fillText(text,x,y){ink.push({text,x,y})}};
+ },drawImage(canvas,sx,sy,sw,sh,x,y,w,h){weatherIcons.push({x:x+w/2,y:y+h/2,w,h})},
+ measureText(text){return {width:text.length*12}},fillText(text,x,y){ink.push({text,x,y})}};
  const context={GlassWidgets:require('../widget-system.js'),Date:{now:()=>1000000},cur:'ambient',timersLive:[],weatherNow:null,
    notesLive:[],externalWidgets:[],widgetPreferences:{},ROUNDED:'rounded',WIDGET_START:1000,WIDGET_N:4000,SCENE_END:1000,END:5000,SHELF_START:5000,SHELF_N:600,skyNow:null,agendaLive:[],
    toSim:(x,y)=>[x,y],
@@ -169,6 +170,25 @@ test('corner text uses a crisp canvas and countdown digits keep fixed positions'
      assert.equal(label.x,expectedX);
    }
  }
+
+ const measure=g.measureText;
+ g.measureText=text=>({width:text.length*8});
+ const days=['Today','Mon','Tue','Wed','Thu','Fri','Sat'].map((label,i)=>({label,temp:i+41,icon:'cloud'}));
+ const wk={id:'local/forecast',kind:'forecast_compact',data:{days}};
+ for(const slot of SLOTS){
+   weatherIcons=[];
+   context.syncWidgets([{...wk,slot}]);
+   assert.equal(ink[0].text,'7-DAY HIGHS');
+   for(const {label,temp} of days){
+     assert(ink.some(x=>x.text===label),label);
+     assert(ink.some(x=>x.text===temp+'°'),String(temp));
+   }
+   assert.equal(weatherIcons.length,7);
+   assert(ink.every(({x,y})=>(slot.endsWith('left') ? x<=270 : x>=270) &&
+     (slot.startsWith('top') ? y<158 : y>=816 && y<936)));
+ }
+
+ g.measureText=measure;
 
  // A scene rebuild drops its slot records. The old center and shelf ink still has to be erased.
  context.cur='center_widget';
@@ -505,15 +525,20 @@ test('with the week aboard, the board is seven days and the today corner keeps i
  assert(require('fs').readFileSync(__dirname+'/../page/widgets.js','utf8').includes('b.w / 69'));
  // a days board does not claim the Now slot, so the today corner is not suppressed
  assert(list.some(w=>w.id==='local/weather'));
- // folded into a corner: still what it's like out right now, not today's high
+ // A corner still shows all seven daily highs, and today's conditions can sit next to it.
  const folded=candidates(state({scene:'clock',sky}),now).find(w=>w.id==='local/forecast');
- assert.equal(folded.kind,'stat');assert.equal(folded.data.value,'39°');assert.equal(folded.data.label,'Overcast');
- // a live today corner plus a folded board would be the same card twice: the corner yields
- const s=new Scheduler();
- const shown=s.select(candidates(state({scene:'clock',sky,weather:{temp:39,label:'Overcast',icon:'cloud'},weatherUntil:now+50000}),now),now);
- assert.equal(shown.filter(w=>w.kind==='stat'&&w.data.value==='39°').length,1);
- assert(!shown.some(w=>w.id==='local/weather'));
- assert.equal(shown.find(w=>w.id==='local/forecast').kind,'stat');
+ assert.equal(folded.kind,'forecast_compact');
+ assert.deepEqual(folded.data.days,forecast.data.hours);
+ const shown=new Scheduler().select(candidates(state({scene:'clock',sky,weather:{temp:39,label:'Overcast',icon:'cloud'},weatherUntil:now+50000}),now),now);
+ assert.equal(shown.find(w=>w.id==='local/weather').data.value,'39°');
+ assert.equal(shown.find(w=>w.id==='local/forecast').kind,'forecast_compact');
+ // Explicit placement works in a saved scene even if the hourly payload is missing.
+ const preset=new Scheduler().select(candidates(state({sky:{week:sky.week},sceneWidgets:{'local/forecast':'bottom-right'}}),now),now);
+ assert.equal(preset[0].slot,'bottom-right');
+ assert.deepEqual(preset[0].data.days,forecast.data.hours);
+ const preview=require('../widget-system.js').catalog(state({sky:{week:sky.week}}),now).find(w=>w.id==='local/forecast');
+ assert.equal(preview.preview,'45°');
+ assert.equal(preview.example,false);
  // tomorrow's answer never wears today's name in the corner: the sky's current reading rides in
  const tmr=candidates(state({sky,weather:{temp:51,label:'Rain likely',icon:'rain',when:'tomorrow'},weatherUntil:now+50000}),now).find(w=>w.id==='local/weather');
  assert.equal(tmr.data.value,'39°');assert.equal(tmr.data.label,'Overcast');

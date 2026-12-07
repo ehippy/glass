@@ -330,6 +330,9 @@ pub struct Agenda {
     /// the calendar). Missing or empty: no agenda.
     pub url_file: PathBuf,
     pub refresh_minutes: u64,
+    /// How many calendar days ahead the widget reaches, today included (clamped to 1..=14).
+    /// More than 1 keeps the shelf busy after today's events run out.
+    pub days: u32,
     /// The household's zone, named the way the tz database names it. It's what a calendar's
     /// zoneless date or time means (an all-day holiday, Outlook's "Mountain Standard Time") and
     /// where today starts; a machine set to another zone doesn't change it.
@@ -338,7 +341,7 @@ pub struct Agenda {
 
 impl Default for Agenda {
     fn default() -> Self {
-        Self { url_file: "calendar.url".into(), refresh_minutes: 10, timezone: "America/New_York".into() }
+        Self { url_file: "calendar.url".into(), refresh_minutes: 10, days: 2, timezone: "America/New_York".into() }
     }
 }
 

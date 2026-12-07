@@ -234,7 +234,7 @@ let timersLive = [], timerDone = null;
 let externalWidgets = [];
 let widgetPreferences = {};
 let notesLive = [];   // glassd's inbox, most important first
-let agendaLive = [];  // today's calendar events from glassd ({title, start_ms, end_ms, all_day})
+let agendaLive = [];  // glassd's calendar days ahead ({title, start_ms, end_ms, all_day, day, weekday?})
 let networkLive = []; // what's wrong with the network, from glassd net.rs ({title, detail, level}); [] = fine
 // Canvas pixels (text-canvas space) to simulation space, matching fillFrom().
 function toSim(px, py, CW, CH){ return [(px / CW - 0.5) * 2 * aspect, -(py / CH - 0.5) * 2]; }

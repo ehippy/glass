@@ -41,7 +41,7 @@ screen" takes it back). It has no words; its particles are wisps off its top and
 thinning with distance, each colored by the picture right above or below it (palette 7 samples the
 video in the particle shader), and none at its sides.
 
-Built-ins that grow: two or more running timers become one timer list; today's calendar (glassd `[agenda]`, an ICS link) is a list. What the
+Built-ins that grow: two or more running timers become one timer list; the days ahead on the calendar (glassd `[agenda]`, an ICS link) is a list. What the
 house's Sonos speakers play (glassd `[sonos]`) is `sender/sonos/now`, a now_playing widget in
 the activity tier that comes and goes with the music. It is the one music widget: "hide the music
 widget" turns it off everywhere, big art included, and "show the music art" turns it back on.

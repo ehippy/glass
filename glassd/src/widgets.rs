@@ -637,7 +637,7 @@ impl Widgets {
             "local/timer" => "the timer widget",
             "local/notes" => "the notes widget",
             "local/forecast" => "the forecast",
-            "local/agenda" => "today's agenda",
+            "local/agenda" => "the agenda",
             "local/video" => "the video",
             crate::debugfeed::ID => "the debug widget",
             _ => &crate::plugin::registry().widget_name(&id).map(|w| w.label).unwrap_or_else(|| id.clone()),

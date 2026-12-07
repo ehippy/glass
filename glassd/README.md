@@ -113,7 +113,9 @@ goodnight stops it. `POST /api/video` takes the tool's arguments (`{"action":"pl
   Whisper; the orb opens the moment the name is heard, and Whisper is told how the name is
   spelled. A wake that nothing comes of goes back to rest silently (dark stays dark).
   A soft blip sounds the moment her name is heard (`chime`, not in quiet hours). `threshold`
-  sets how sure the model must be, `thresholds` per name. The turn log records which name
+  sets how sure the model must be, `thresholds` per name; while she talks it's at least 0.75. To
+  choose one, transcribe the saved near misses (`save_clips`) with no prompt and see how many say the
+  name: for Albedo, 26 of the 30 from 0.3 to 0.5 did (2026-12-06). The turn log records which name
   started each turn and its score, and a wake nothing followed as `wake, nothing said`: count
   those to see which name falsely wakes her. Without
   models, every utterance is transcribed and `wake_words` is looked for in the text (like

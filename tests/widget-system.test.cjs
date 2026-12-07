@@ -504,6 +504,12 @@ test('with the week aboard, the board is seven days and the today corner keeps i
  // folded into a corner: still what it's like out right now, not today's high
  const folded=candidates(state({scene:'clock',sky}),now).find(w=>w.id==='local/forecast');
  assert.equal(folded.kind,'stat');assert.equal(folded.data.value,'39°');assert.equal(folded.data.label,'Overcast');
+ // a live today corner plus a folded board would be the same card twice: the corner yields
+ const s=new Scheduler();
+ const shown=s.select(candidates(state({scene:'clock',sky,weather:{temp:39,label:'Overcast',icon:'cloud'},weatherUntil:now+50000}),now),now);
+ assert.equal(shown.filter(w=>w.kind==='stat'&&w.data.value==='39°').length,1);
+ assert(!shown.some(w=>w.id==='local/weather'));
+ assert.equal(shown.find(w=>w.id==='local/forecast').kind,'stat');
 });
 test('a folded checklist names what is next, however long; all done it counts',()=>{
  const all=smallForm('checklist',{label:'Doors',items:[{text:'Front',ok:true},{text:'Back',ok:true}]});

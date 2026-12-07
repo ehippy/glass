@@ -162,7 +162,7 @@ push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to",
 kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 
 [[rule]]
-match = ["unpin the weather", "unpin weather", "unpin my weather", "unpin the weather widget"]
+match = ["unpin the weather", "unpin weather", "unpin my weather", "unpin the weather widget", "unpin today's weather", "unpin todays weather"]
 tool = "configure_widget"
 args = { target = "local/weather", action = "unpin" }
 
@@ -287,7 +287,7 @@ kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 [[rule]]
 match = ["what's the weather", "what is the weather", "weather", "how's the weather", "what's it like outside", "is it cold out"]
 tool = "get_weather"
-kill_words = ["close", "closes", "closed", "closing", "dismiss", "hide", "remove", "stop", "off"]
+kill_words = ["close", "closes", "closed", "closing", "dismiss", "hide", "remove", "stop", "off", "pin", "pins", "pinned", "unpin", "unpins", "don't", "dont", "not", "never", "no"]
 
 [[rule]]
 match = ["how much time is left", "how long is left", "time left", "check the timer", "timer status"]

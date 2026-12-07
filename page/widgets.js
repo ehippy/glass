@@ -678,8 +678,9 @@ function paintBox(g, w, geo, paint){
     const cols = forecastCols(b, d.hours), cw = b.w / cols;
     d.hours.slice(0, cols).forEach((h, k) => {
       const cx = b.x + cw * (k + 0.5);
-      set('detail', '#9a9a9a', 'center'); paint(h.label, cx, b.y + 16);
-      set('value', '#f5f5f5', 'center'); paint(`${h.temp}°`, cx, b.y + 146);
+      // seven columns leave about 70 px: a three-digit high shrinks to fit instead of bleeding
+      set('detail', '#9a9a9a', 'center'); paint(fitText(g, h.label, 'detail', cw - 6), cx, b.y + 16);
+      set('value', '#f5f5f5', 'center'); paint(fitText(g, `${h.temp}°`, 'value', cw - 6), cx, b.y + 146);
     });
     return;
   }

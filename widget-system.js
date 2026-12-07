@@ -348,6 +348,12 @@
       return out;
     });
   }
+  // A folded forecast board is a corner of what-it's-like-out-right-now — which is exactly
+  // what the today corner is. One of them goes: the board keeps its corner, the today card
+  // yields, unless the household pinned it, which always wins.
+  const dedupeFolded = placed => placed.some(w => w.id === 'local/forecast' && w.size === 'small')
+    ? placed.filter(w => w.id !== 'local/weather' || w.pinned)
+    : placed;
   class Scheduler {
     constructor(){ this.slots = new Map(); this.shelf = new Map(); this.rotation = new Map(); this.cornerCycles = new Map(); this.reasons = new Map(); }
     rotateCorners(items, now, rules){
@@ -421,7 +427,11 @@
         const full = `no free corner: ${taking(inCorners, 'all four')}`;
         this.reasons.set(w.id, this.reasons.has(w.id) ? `${this.reasons.get(w.id)}, and ${full}` : full);
       }
-      return [...this.corners(inCorners), ...inCenter.map(w => ({...w, slot:CENTER})), ...this.placeShelf(onShelf)];
+      return dedupeFolded([
+        ...this.corners(inCorners),
+        ...inCenter.map(w => ({...w, slot:CENTER})),
+        ...this.placeShelf(onShelf)
+      ]);
     }
     // Chooses what fits in `capacity` (corners: 1 each; shelf: medium 1, large 2), by tier, pins
     // first, then rotating the rest every dwell. A large widget with only half the shelf left

@@ -2325,6 +2325,15 @@ mod tests {
                 assert!(!["local/weather", "local/forecast"].contains(&acted), "{said:?} acted on {acted}");
             }
         }
+        // "today's weather" unpins too, and a negated pin never reads the question aloud
+        let rule = match_rule(&rules.rules, &w("unpin today's weather")).expect("unpin today's weather matched no rule");
+        assert_eq!(rule.args.as_ref().and_then(|a| a["target"].as_str()), Some("local/weather"));
+        assert_eq!(rule.args.as_ref().and_then(|a| a["action"].as_str()), Some("unpin"));
+        for said in ["don't pin weather", "do not pin the weather"] {
+            let tool = match_rule(&rules.rules, &w(said)).and_then(|r| r.tool.as_deref());
+            assert_ne!(tool, Some("get_weather"), "{said:?} read the weather aloud");
+            assert_ne!(tool, Some("configure_widget"), "{said:?} pinned anyway");
+        }
         // a question stays a question: showing is not silently pinning
         assert_ne!(
             match_rule(&rules.rules, &w("show today's weather")).and_then(|r| r.tool.as_deref()),

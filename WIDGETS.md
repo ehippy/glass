@@ -31,7 +31,7 @@ competes with the scenes or the corners.
 | trend | medium | latest value, range, a particle line | latest value |
 | meter | small | value inside a particle arc | value |
 | now_playing | medium | title, artist, a band moving with the room's sound | title |
-| forecast (built in) | wide | every second hour for 12 hours, particle icons | none |
+| forecast (built in) | wide | the seven days, Today first: label, high, particle icon (a corner fold shows what it's like out right now) | none |
 | video (built in, `local/video`) | wide | the video glassd plays in the page, as big as the shelf allows at its shape | the picture, in its corner |
 
 The video (glassd `[video]`, played in the page) is a widget while it isn't full screen: it starts

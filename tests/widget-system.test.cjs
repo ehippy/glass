@@ -514,6 +514,9 @@ test('with the week aboard, the board is seven days and the today corner keeps i
  assert.equal(shown.filter(w=>w.kind==='stat'&&w.data.value==='39°').length,1);
  assert(!shown.some(w=>w.id==='local/weather'));
  assert.equal(shown.find(w=>w.id==='local/forecast').kind,'stat');
+ // tomorrow's answer never wears today's name in the corner: the sky's current reading rides in
+ const tmr=candidates(state({sky,weather:{temp:51,label:'Rain likely',icon:'rain',when:'tomorrow'},weatherUntil:now+50000}),now).find(w=>w.id==='local/weather');
+ assert.equal(tmr.data.value,'39°');assert.equal(tmr.data.label,'Overcast');
 });
 test('a folded checklist names what is next, however long; all done it counts',()=>{
  const all=smallForm('checklist',{label:'Doors',items:[{text:'Front',ok:true},{text:'Back',ok:true}]});

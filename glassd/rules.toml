@@ -171,7 +171,7 @@ kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 # the board unpins by the same names it pins by — including "the weather forecast",
 # which must never reach the today card (the pair this PR exists to separate)
 [[rule]]
-match = ["unpin the forecast", "unpin forecast", "unpin my forecast", "unpin the forecast widget", "unpin the weather forecast", "unpin weather forecast", "unpin the seven day forecast", "unpin the seven-day forecast"]
+match = ["unpin the forecast", "unpin forecast", "unpin my forecast", "unpin the forecast widget", "unpin the weather forecast", "unpin weather forecast", "unpin the seven day forecast", "unpin the 7 day forecast"]
 tool = "configure_widget"
 args = { target = "local/forecast", action = "unpin" }
 push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up"]
@@ -185,7 +185,7 @@ kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 # get_weather). Guards (#23, #26): negations fall to the model, and a named place
 # or a second widget pushes the rule aside for the corner parser and the model.
 [[rule]]
-match = ["pin the forecast", "pin forecast", "pin my forecast", "pin the forecast widget", "pin the weather forecast", "pin weather forecast", "pin the seven day forecast", "pin the seven-day forecast", "pin the seven day", "add the forecast widget", "place the forecast widget"]
+match = ["pin the forecast", "pin forecast", "pin my forecast", "pin the forecast widget", "pin the weather forecast", "pin weather forecast", "pin the seven day forecast", "pin the 7 day forecast", "add the forecast widget", "place the forecast widget"]
 tool = "configure_widget"
 args = { target = "local/forecast", action = "show" }
 push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up"]

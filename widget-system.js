@@ -142,9 +142,15 @@
     });
     const boardShowsNow = skyHours.length > 0 && skyWeek.length === 0;
     const weatherPinned = !!prefs['local/weather']?.pinned;
-    if (s.weather && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !boardShowsNow)){
+    // "weather tomorrow" answers with tomorrow's high — it must never sit in the corner
+    // wearing today's name; the sky's current reading rides in instead, if there is one
+    const today = s.weather && s.weather.when === 'tomorrow'
+      ? (Number.isFinite(s.sky?.temp)
+        ? {temp:Math.round(s.sky.temp), label:(s.sky.label || 'outside').replace(/^./, c=>c.toUpperCase()), icon:s.sky.icon} : null)
+      : s.weather;
+    if (today && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !boardShowsNow)){
       add('local/weather', 'stat', 'ambient', 'top-right',
-        {value:`${s.weather.temp}°`, label:s.weather.label, icon:s.weather.icon});
+        {value:`${today.temp}°`, label:today.label, icon:today.icon});
     }
     // The inbox already orders by urgency. Delivery (speech/chimes) stays with the daemon.
     const notes = s.notes.filter(n => !n.expires_ms || n.expires_ms > now);
@@ -436,11 +442,15 @@
         const full = `no free corner: ${taking(inCorners, 'all four')}`;
         this.reasons.set(w.id, this.reasons.has(w.id) ? `${this.reasons.get(w.id)}, and ${full}` : full);
       }
-      return dedupeFolded([
+      const placed = [
         ...this.corners(inCorners),
         ...inCenter.map(w => ({...w, slot:CENTER})),
         ...this.placeShelf(onShelf)
-      ]);
+      ];
+      if (placed.some(w => w.id === 'local/forecast' && w.size === 'small')
+        && placed.some(w => w.id === 'local/weather' && !w.pinned))
+        this.reasons.set('local/weather', 'the folded forecast already shows it in a corner');
+      return dedupeFolded(placed);
     }
     // Chooses what fits in `capacity` (corners: 1 each; shelf: medium 1, large 2), by tier, pins
     // first, then rotating the rest every dwell. A large widget with only half the shelf left

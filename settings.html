@@ -4,118 +4,204 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Glass settings</title>
+<title>Glass Remote</title>
 <style>
+  :root{color-scheme:dark;--bg:#101413;--panel:#181e1b;--line:#344139;--text:#edf1e9;--muted:#aebcb1;--accent:#d4f6ae;--accent-ink:#202c18}
   *{box-sizing:border-box}
-  body{margin:0;background:#101216;color:#f0f1f4;font:16px system-ui,sans-serif}
-  main{width:min(100% - 32px,700px);margin:28px auto 64px}
-  h1{font-size:32px;margin:0 0 16px} h2{font-size:20px;margin:0 0 14px}
-  section,form.connect{background:#191d24;border:1px solid #333946;border-radius:14px;padding:16px;margin:14px 0}
-  label{display:block;color:#c3cbd7;font-size:14px;margin:0 0 12px}
-  input,select,button{font:inherit;min-height:44px;border:1px solid #465063;border-radius:8px}
-  input,select{display:block;width:100%;margin-top:5px;padding:8px;background:#12151b;color:#f0f1f4}
-  button{padding:8px 13px;background:#28364a;color:#e5edf7;cursor:pointer}
-  button.primary{background:#c0dcff;color:#121b28;border-color:#c0dcff;font-weight:650}
-  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #a3ccfc;outline-offset:3px}
-  button:disabled{opacity:.52;cursor:wait}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .pair,.map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
-  .scene-heading{justify-content:space-between;margin-bottom:12px}
-  .scene-heading h2{margin:0}
-  .scene-list{display:grid;gap:8px;list-style:none;margin:0;padding:0}
-  .scene-list button{width:100%;text-align:left;background:#202733}
-  .scene-list button[aria-current="true"]{border-color:#a3ccfc;background:#28364a}
-  .scene-list strong,.scene-list small{display:block;overflow-wrap:anywhere}
-  .scene-list small{margin-top:4px;color:#c3cbd7}
-  #sceneForm{margin-top:16px;padding-top:16px;border-top:1px solid #333946}
-  .scene-fields{border:0;margin:0;padding:0;min-width:0}
-  .map{border:1px solid #465063;border-radius:18px;padding:10px;min-height:220px;
-    gap:32px 12px;align-content:space-between;background:linear-gradient(145deg,#252e3b,#101216 65%)}
-  .map label{min-width:0;margin:0}
-  .map label[data-slot="center"],.map label[data-slot="shelf"]{grid-column:1/-1}
-  .map label[data-slot="shelf-left"]{grid-column:1}
-  .map label[data-slot="shelf-right"]{grid-column:2}
-  .map[data-expanded="true"]{gap:14px 12px}
-  .map select{font-size:14px}
-  #sceneStatus{margin:12px 0 0;color:#afd4ae;overflow-wrap:anywhere}
-  #sceneStatus.error{color:#ffb4ac}
-  #status{min-height:24px;margin:8px 0;color:#afd4ae;overflow-wrap:anywhere}
-  #status.error{color:#ffb4ac}
+  [hidden]{display:none!important}
+  body{margin:0;background:radial-gradient(ellipse at 50% 0,#222e25 0,transparent 36rem),var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+  main{width:min(100% - 36px,1120px);margin:32px auto 64px}
+  h1,h2,h3,p{margin:0}
+  h1{font-size:clamp(32px,5vw,48px);font-weight:680;letter-spacing:-.055em;line-height:1.08}
+  h2{font-size:22px;letter-spacing:-.025em}
+  h3{font-size:16px}
+  button,input,select{font:inherit;color:inherit}
+  button,input,select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:#202923}
+  button{padding:8px 13px;cursor:pointer;font-weight:600}
+  button:hover:not(:disabled){border-color:#91a392;background:#29382e}
+  button:disabled{opacity:.52;cursor:default}
+  button.primary{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+  button.primary:hover:not(:disabled){background:#e5ffd1}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  input:not([type=range]),select{display:block;width:100%;padding:8px 10px;background:#111813}
+  input[type=range]{width:100%;min-width:0;accent-color:var(--accent)}
+  label{display:grid;gap:5px;color:var(--muted);font-size:13px}
+  output{color:var(--text);font-variant-numeric:tabular-nums}
+  .row,.topbar,.section-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .topbar,.section-head{justify-content:space-between}
+  .topbar{margin-bottom:20px}
+  .card{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:16px;min-width:0}
+  .connect{max-width:420px;display:grid;gap:12px}
+  .status{min-height:23px;color:var(--accent);overflow-wrap:anywhere}
+  .status.error{color:#ffb7aa}
+  .status:empty{min-height:0}
+  #status{margin:10px 0}
+  .tabs{display:flex;gap:4px;width:fit-content;border:1px solid var(--line);border-radius:13px;padding:4px;background:#131a15;margin-bottom:14px}
+  .tabs button{background:transparent;border-color:transparent}
+  .tabs button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent)}
+  .layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;align-items:start}
+  .layout>*,.stack{min-width:0}
+  .stack{display:grid;gap:14px}
+  .section-head{margin-bottom:12px}
+  .muted,.caption,small{color:var(--muted)}
+  .caption,small{font-size:13px}
+  .canvas{isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+    border:1px solid #526756;border-radius:21px;padding:12px;background:
+    radial-gradient(ellipse at 50% 42%,#293d30 0,transparent 64%),
+    repeating-linear-gradient(155deg,#ffffff03 0 1px,transparent 1px 6px),#101a14}
+  .slot{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0;
+    min-height:66px;text-align:left;border:1px dashed #6d847178;background:#18241dcc;padding:8px 11px}
+  .slot[data-slot=center],.slot[data-slot=shelf]{grid-column:1/-1}
+  .slot[data-slot=center]{min-height:118px;align-items:center;text-align:center}
+  .slot[data-slot=shelf]{min-height:51px}
+  .slot[data-slot=shelf-left],.slot[data-slot=shelf-right]{min-height:54px}
+  .slot[data-filled=true]{border-style:solid;background:#314335}
+  .slot[aria-pressed=true],.slot.drop-ready{border-color:var(--accent);border-style:solid;box-shadow:inset 0 0 0 1px var(--accent)}
+  .slot span,.slot strong{max-width:100%;overflow-wrap:anywhere}
+  .slot span{font-size:12px;color:#bacabd;font-weight:500}
+  .slot strong{font-size:15px}
+  .slot[data-slot=center] strong{font-size:19px}
+  .slot .slot-source{font-size:11px;color:var(--accent)}
+  .canvas-note{margin-top:10px}
+  .picker{display:grid;gap:10px}
+  .widget-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:250px;overflow:auto;scrollbar-color:#5e7664 transparent;padding:3px;margin:-3px}
+  .widget-list button{min-width:0;display:flex;flex-direction:column;justify-content:center;text-align:left;overflow-wrap:anywhere;padding:7px 9px;font-size:14px}
+  .widget-list button[aria-pressed=true],.scene-list button[aria-pressed=true]{border-color:var(--accent);background:#324637}
+  .widget-list small{font-size:11px;font-weight:500}
+  .actions{border-top:1px solid var(--line);padding-top:10px}
+  .actions button{font-size:13px}
+  .scenes-bar{margin-bottom:14px}
+  .scene-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:8px;list-style:none;padding:0;margin:0}
+  .scene-list button{width:100%;height:100%;display:flex;gap:9px;align-items:center;text-align:left;overflow-wrap:anywhere;padding:8px}
+  .scene-list strong,.scene-list small{display:block}
+  .mini{flex:0 0 35px;height:38px;display:grid;grid-template-columns:repeat(2,1fr);gap:2px;padding:3px;background:#101a14;border:1px solid #546558;border-radius:5px}
+  .mini i{border-radius:2px;background:#34463a}
+  .mini i[data-wide=true]{grid-column:span 2}
+  .mini i[data-filled=true]{background:var(--accent)}
+  .scene-meta{display:grid;gap:10px}
+  .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .scene-actions,.center-controls{display:grid;gap:8px}
+  .scene-actions{margin-top:12px}
+  .preferences{margin-top:14px}
+  .preferences summary{cursor:pointer;font-weight:650;min-height:32px}
+  .preferences[open] summary{margin-bottom:12px}
+  .preference-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px}
+  .preference-grid>div{display:grid;align-content:start;gap:9px;min-width:0}
+  .preference-grid form{display:grid;gap:8px}
+  @media(max-width:700px){
+    main{width:calc(100% - 24px);margin-top:18px}
+    .layout{grid-template-columns:1fr}
+    .card{padding:12px}
+    .canvas{padding:9px}
+    .slot[data-slot=center]{min-height:78px}
+    .slot{min-height:56px}
+    .widget-list{max-height:210px}
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>Glass settings</h1>
-  <form class="connect" id="connect">
+  <header class="topbar">
+    <h1>Glass Remote</h1>
+    <button type="button" id="disconnect" hidden>Disconnect</button>
+  </header>
+  <form class="card connect" id="connect">
     <label>Owner token<input id="token" type="password" autocomplete="off" spellcheck="false" required></label>
-    <div class="row"><button class="primary">Connect</button><button id="disconnect" type="button" hidden>Disconnect</button></div>
+    <button class="primary">Connect to Glass</button>
   </form>
-  <p id="status" role="status" aria-live="polite"></p>
+  <p id="status" class="status" role="status"></p>
   <div id="controls" hidden>
-    <section>
-      <h2>Screen</h2>
-      <div class="row"><button type="button" data-mode="ambient">Screen on</button><button type="button" data-mode="off">Screen off</button></div>
-    </section>
-    <section>
-      <h2>Quiet hours</h2>
-      <form id="quietForm">
-        <div class="pair">
-          <label>Starts<input id="quietStart" type="time"></label>
-          <label>Ends<input id="quietEnd" type="time"></label>
-        </div>
-        <div class="row"><button class="primary">Save schedule</button><button id="disableQuiet" type="button">Disable quiet hours</button></div>
-      </form>
-    </section>
-    <section id="holidaySection" hidden>
-      <h2>Holiday mode</h2>
-      <form id="holidayForm">
-        <label>Holiday look<select id="holidayMode"></select></label>
-        <p id="holidayNow"></p>
-        <div class="row"><button class="primary">Save holiday mode</button></div>
-      </form>
-    </section>
-    <section>
-      <h2>Widget placement</h2>
-      <form id="widgetForm">
-        <label>Widget<select id="widget" required></select></label>
-        <div class="pair">
-          <label>Corner<select id="slot"></select></label>
-          <label>Size<select id="size"><option value="">Automatic</option><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>
-        </div>
-        <div class="row">
-          <button class="primary" name="action" value="show">Show and pin</button>
-          <button name="action" value="unpin">Automatic</button>
-          <button name="action" value="hide">Hide</button>
-          <button name="action" value="reset">Reset</button>
-        </div>
-      </form>
-    </section>
-    <section aria-labelledby="sceneHeading">
-      <div class="row scene-heading">
-        <h2 id="sceneHeading">Scenes</h2>
+    <nav class="tabs" aria-label="Layout editor">
+      <button type="button" id="restTab" aria-controls="editor" aria-pressed="true">Resting view</button>
+      <button type="button" id="sceneTab" aria-controls="editor" aria-pressed="false">Scenes</button>
+    </nav>
+    <section class="card scenes-bar" id="sceneShelf" aria-labelledby="sceneHeading" hidden>
+      <div class="section-head">
+        <h2 id="sceneHeading">Saved scenes</h2>
         <button type="button" id="newScene">New scene</button>
       </div>
-      <p id="emptyScenes" hidden>No saved scenes yet.</p>
+      <p id="emptyScenes" class="muted" hidden>No saved scenes yet.</p>
       <ul class="scene-list" id="scenes" aria-label="Saved scenes"></ul>
-      <form id="sceneForm" hidden>
-        <fieldset class="scene-fields" id="sceneFields">
-          <legend id="sceneEditorTitle"></legend>
+    </section>
+    <div class="layout" id="editor">
+      <section class="card" aria-labelledby="canvasTitle">
+        <div class="section-head">
+          <h2 id="canvasTitle">Resting view</h2>
+          <button type="button" id="capture">Refresh visible layout</button>
+        </div>
+        <div class="canvas" id="canvas" role="group" aria-labelledby="canvasTitle"></div>
+        <p class="caption canvas-note" id="canvasNote"></p>
+        <div class="scene-actions" id="sceneActions" hidden>
+          <div class="row">
+            <button class="primary" id="saveScene" form="sceneForm">Save scene</button>
+            <button type="button" id="runScene">Run saved scene</button>
+            <button type="button" id="armScene">Arm for walk-up</button>
+          </div>
+          <p id="sceneStatus" class="status" role="status"></p>
+        </div>
+      </section>
+      <div class="stack">
+        <section class="card picker" id="picker" aria-labelledby="pickerTitle">
+          <h2 id="pickerTitle">Widgets</h2>
+          <p class="caption" id="pickerHelp"></p>
+          <label>Find a widget<input type="search" id="widgetSearch" placeholder="Name or source" autocomplete="off"></label>
+          <div class="widget-list" id="widgets" role="group" aria-label="Widgets"></div>
+          <p id="noWidgets" class="caption" hidden>No matching widgets.</p>
+          <label id="pinSizing" hidden>Size when pinning without a slot
+            <select id="pinSize">
+              <option value="">Keep current size</option><option value="small">Corner</option>
+              <option value="medium">Half shelf</option><option value="wide">Whole shelf</option><option value="large">Center</option>
+            </select>
+          </label>
+          <div class="row actions">
+            <button type="button" class="primary" id="placeWidget">Place widget</button>
+            <button type="button" id="clearSlot" hidden>Clear slot</button>
+            <button type="button" id="automatic">Automatic</button>
+            <button type="button" id="hideWidget">Hide</button>
+            <button type="button" id="resetWidget">Reset</button>
+          </div>
+          <p id="editorStatus" class="status" role="status"></p>
+        </section>
+        <section class="card center-controls" id="restCenter" aria-labelledby="centerTitle" hidden>
+          <h3 id="centerTitle">Resting center</h3>
+          <label>Default content<select id="centerChoice"></select></label>
+          <button type="button" id="saveCenter">Save center</button>
+        </section>
+        <form class="card scene-meta" id="sceneForm" hidden>
+          <h3>Scene settings</h3>
           <label>Scene name<input id="sceneName" required maxlength="40" autocomplete="off"></label>
           <div class="pair">
-            <label>Brightness (%)<input id="brightness" type="number" min="8" max="100" required></label>
-            <label>Duration (seconds)<input id="seconds" type="number" min="5" max="3600" required></label>
+            <label>Brightness <output id="brightnessValue" for="brightness"></output><input id="brightness" type="range" min="8" max="100" value="35"></label>
+            <label>Duration (seconds)<input id="seconds" type="number" min="5" max="3600" value="180" required></label>
           </div>
-          <div class="map" id="sceneSlots" role="group" aria-label="Mirror layout"></div>
-          <p><button type="button" id="copyLayout">Use visible widgets</button></p>
-          <div class="row">
-            <button class="primary">Save scene</button>
-            <button type="button" id="runScene">Run saved scene</button>
-            <button type="button" id="armScene">Run on next walk-up</button>
-          </div>
-        </fieldset>
-      </form>
-      <p id="sceneStatus" role="status"></p>
-    </section>
+        </form>
+      </div>
+    </div>
+    <details class="card preferences">
+      <summary>Screen and preferences</summary>
+      <div class="preference-grid">
+        <div>
+          <h3>Screen</h3>
+          <div class="row"><button type="button" data-mode="ambient">Screen on</button><button type="button" data-mode="off">Screen off</button></div>
+        </div>
+        <div>
+          <h3>Quiet hours</h3>
+          <form id="quietForm">
+            <div class="pair"><label>Starts<input id="quietStart" type="time" required></label><label>Ends<input id="quietEnd" type="time" required></label></div>
+            <div class="row"><button class="primary">Save schedule</button><button id="disableQuiet" type="button">Disable</button></div>
+          </form>
+        </div>
+        <div id="holidaySection" hidden>
+          <h3>Holiday mode</h3>
+          <form id="holidayForm">
+            <label>Holiday look<select id="holidayMode"></select></label>
+            <p id="holidayNow" class="caption"></p>
+            <div><button class="primary">Save holiday mode</button></div>
+          </form>
+        </div>
+      </div>
+      <p id="preferenceStatus" class="status" role="status"></p>
+    </details>
   </div>
 </main>
 <script>
@@ -123,275 +209,484 @@
 const byId = id => document.getElementById(id);
 const corners = ['top-left','top-right','bottom-left','bottom-right'];
 const mirrorSlots = ['top-left','top-right','center','shelf','shelf-left','shelf-right','bottom-left','bottom-right'];
-const title = slot => ({shelf:'Whole shelf','shelf-left':'Left shelf','shelf-right':'Right shelf'})[slot]
-  || slot.replace('-', ' ').replace(/^./, c=>c.toUpperCase());
-let sceneSlots = corners;
+const names = {
+  'top-left':'Top left','top-right':'Top right',center:'Center',shelf:'Whole shelf',
+  'shelf-left':'Left shelf','shelf-right':'Right shelf','bottom-left':'Bottom left','bottom-right':'Bottom right'
+};
+const centerChoices = {auto:'Automatic',ambient:'Ambient',clock:'Clock',now_playing:'Now playing',weather:'Weather',notes:'Notes'};
+const wideSlots = ['center','shelf'];
 const isShelfHalf = slot => slot === 'shelf-left' || slot === 'shelf-right';
 const overlaps = (a,b) => a === b || (a === 'shelf' && isShelfHalf(b)) || (b === 'shelf' && isShelfHalf(a));
-let token = '', settings = null;
-let selectedScene = '', originalDraft = '', sceneBusy = false;
-const sceneWidgetLabels = new Map();
 
-function status(message, error=false){
-  const target = byId('status');
+let token = '', settings, centerPreference, mode = 'rest', busy = false;
+let sceneName = '', draft, baseline, visible = [], dragging = '';
+const selection = {rest:{slot:'',widget:''},scene:{slot:'',widget:''}};
+const labels = new Map();
+const active = () => selection[mode];
+const isScene = () => mode === 'scene';
+const nameOf = id => labels.get(id) || id.split('/').at(-1).replace(/[-_]/g,' ');
+const sceneSlots = () => mirrorSlots.filter(slot => (settings.scene_slots ?? corners).includes(slot));
+const editSlots = () => isScene() ? sceneSlots() : mirrorSlots;
+
+function status(id, message='', error=false){
+  const target = byId(id);
   target.textContent = message;
   target.classList.toggle('error',error);
 }
 async function request(path, method='GET', data){
   const headers = {Authorization:'Bearer '+token};
-  if (data !== undefined) headers['Content-Type']='application/json';
+  if (data !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(path,{method,headers,cache:'no-store',...(data === undefined ? {} : {body:JSON.stringify(data)})});
   if (!response.ok) throw Error((await response.text()) || `Request failed (${response.status})`);
   return response.headers.get('content-type')?.includes('application/json') ? response.json() : null;
 }
-function options(select, items, blank){
-  const selected = select.value;
-  select.replaceChildren(...(blank ? [new Option(blank,'')] : []),...items.map(({id,name})=>new Option(name,id)));
-  if ([...select.options].some(option=>option.value===selected)) select.value=selected;
+function inventory(next){
+  for (const {id,name} of next.widgets) labels.set(id,name);
 }
-function renderWidget(){
-  const pref = settings.preferences[byId('widget').value] || {};
-  byId('slot').value= pref.slot || '';
-  byId('size').value= pref.size || '';
+function pinSlot(pref){
+  if (!pref.pinned || pref.hidden) return '';
+  if (pref.slot) return pref.slot;
+  if (pref.size === 'large') return 'center';
+  if (pref.size === 'wide') return 'shelf';
+  return '';
 }
-function renderSceneList(){
-  const entries = Object.entries(settings.scenes);
-  byId('emptyScenes').hidden = entries.length > 0;
-  byId('scenes').replaceChildren(...entries.map(([name, scene]) => {
-    const item = document.createElement('li');
-    const button = document.createElement('button');
+function occupants(slot){
+  if (!slot) return [];
+  if (isScene()) return Object.entries(draft.widgets).filter(([,at])=>at===slot).map(([id])=>({id}));
+  const pinned = Object.entries(settings.preferences).filter(([,pref])=>pinSlot(pref)===slot)
+    .sort((a,b)=>(b[1].at_ms ?? 0)-(a[1].at_ms ?? 0)).map(([id])=>({id,source:'Pinned'}));
+  const shown = visible.filter(widget=>widget.slot===slot && !pinned.some(({id})=>id===widget.id))
+    .map(({id})=>({id,source:'Visible'}));
+  return [...pinned,...shown];
+}
+function element(tag, value, className){
+  const node = document.createElement(tag);
+  if (value) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+function selectSlot(slot){
+  if (busy) return;
+  active().slot = slot;
+  active().widget = active().widget || occupants(slot)[0]?.id || '';
+  renderCanvas();
+  renderPicker();
+  byId('canvas').querySelector(`[data-slot="${slot}"]`).focus();
+}
+function renderCanvas(){
+  byId('canvas').replaceChildren(...editSlots().map(slot=>{
+    const list = occupants(slot);
+    const first = list[0];
+    const button = element('button',null,'slot');
     button.type = 'button';
-    button.disabled = sceneBusy;
-    if (name === selectedScene) button.setAttribute('aria-current','true');
-    const heading = document.createElement('strong');
-    heading.textContent = name;
-    const details = document.createElement('small');
-    const placements = Object.entries(scene.widgets).sort((a,b) => mirrorSlots.indexOf(a[1])-mirrorSlots.indexOf(b[1]));
-    const layout = placements.map(([id,slot]) => `${title(slot)}: ${sceneWidgetLabels.get(id) || id}`).join(' · ');
-    details.textContent = `${Math.round(scene.brightness*100)}% brightness · ${scene.seconds}s · ${layout || 'Empty layout'}`;
-    button.append(heading,details);
-    button.onclick = () => openScene(name);
-    item.append(button);
-    return item;
+    button.dataset.slot = slot;
+    button.dataset.filled = Boolean(first);
+    button.setAttribute('aria-pressed',active().slot===slot);
+    button.disabled = busy;
+    const defaultCenter = !isScene() && slot==='center' && centerPreference;
+    const fallback = defaultCenter ? (centerPreference.mode==='pinned' ? centerChoices[centerPreference.scenes[0]] :
+      centerPreference.mode==='rotation' ? 'Rotating content' : 'Automatic content') : 'Empty';
+    button.append(element('span',names[slot]),element('strong',first ? nameOf(first.id) : fallback));
+    if (first?.source || list.length>1) {
+      button.append(element('span', [first.source,list.length>1 ? `+${list.length-1} more` : ''].filter(Boolean).join(' · '),'slot-source'));
+    }
+    button.onclick = () => selectSlot(slot);
+    button.ondragover = event => {
+      if (!dragging || busy) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      button.classList.add('drop-ready');
+    };
+    button.ondragleave = () => button.classList.remove('drop-ready');
+    button.ondrop = event => {
+      if (!dragging || busy) return;
+      event.preventDefault();
+      const id = dragging;
+      dragging = '';
+      button.classList.remove('drop-ready');
+      place(id,slot);
+    };
+    attachDrag(button,first?.id);
+    return button;
   }));
+  if (!isScene()) byId('canvasNote').textContent = visible.length
+    ? 'Pinned widgets and the latest mirror snapshot.' : 'Pinned placements. Refresh to see what is visible now.';
 }
-function readDraft(){
-  const widgets = Object.create(null);
-  for (const slot of sceneSlots){
-    const id = byId('scene-'+slot).value;
-    if (id) widgets[id] = slot;
-  }
-  return {
-    name: byId('sceneName').value,
-    brightness: Number(byId('brightness').value)/100,
-    seconds: Number(byId('seconds').value),
-    widgets
+function attachDrag(button,id){
+  if (!id) return;
+  button.draggable = !busy;
+  button.ondragstart = event => {
+    if (busy) { event.preventDefault(); return; }
+    dragging = id;
+    event.dataTransfer.setData('text/plain',id);
+    event.dataTransfer.effectAllowed = 'move';
+  };
+  button.ondragend = () => {
+    dragging = '';
+    for (const slot of byId('canvas').querySelectorAll('.drop-ready')) slot.classList.remove('drop-ready');
   };
 }
-function sceneStatus(message='', error=false){
-  byId('sceneStatus').textContent = message;
-  byId('sceneStatus').classList.toggle('error',error);
+function widgetDetail(id){
+  if (isScene()) return names[draft.widgets[id]] || (id.startsWith('sender/') ? id.split('/')[1] : 'Built in');
+  const pref = settings.preferences[id] || {};
+  return pref.hidden ? 'Hidden' : pref.pinned ? (names[pinSlot(pref)] || 'Pinned automatically') : 'Automatic';
+}
+function renderPicker(){
+  const chosen = active();
+  const query = byId('widgetSearch').value.trim().toLowerCase();
+  const ids = new Set([
+    ...settings.widgets.map(w=>w.id), ...Object.keys(settings.preferences), ...visible.map(w=>w.id),
+    ...(isScene() ? Object.keys(draft.widgets) : [])
+  ]);
+  const inSlot = new Set(occupants(chosen.slot).map(({id})=>id));
+  const matches = [...ids].filter(id=>`${nameOf(id)} ${id}`.toLowerCase().includes(query))
+    .sort((a,b)=>Number(inSlot.has(b))-Number(inSlot.has(a)) || nameOf(a).localeCompare(nameOf(b)));
+  byId('pickerTitle').textContent = chosen.slot ? names[chosen.slot] : 'Widgets';
+  byId('pickerHelp').textContent = chosen.slot ? 'Choose a widget, then place it.' : 'Choose a slot on the mirror or drag a widget onto one.';
+  byId('widgets').replaceChildren(...matches.map(id=>{
+    const button = element('button');
+    button.type = 'button';
+    button.dataset.widget = id;
+    button.setAttribute('aria-pressed',chosen.widget===id);
+    button.disabled = busy;
+    button.append(element('span',nameOf(id)),element('small',widgetDetail(id)));
+    attachDrag(button,id);
+    button.onclick = () => {
+      chosen.widget = id;
+      byId('pinSize').value = '';
+      for (const item of byId('widgets').children) item.setAttribute('aria-pressed',item===button);
+      renderPickerActions();
+    };
+    return button;
+  }));
+  byId('noWidgets').hidden = matches.length>0;
+  renderPickerActions();
+}
+function renderPickerActions(){
+  const {slot,widget} = active();
+  const first = occupants(slot)[0];
+  const placeButton = byId('placeWidget');
+  placeButton.textContent = isScene() ? (slot ? `Place in ${names[slot]}` : 'Place widget') :
+    (slot ? `Pin to ${names[slot]}` : 'Pin automatically');
+  placeButton.disabled = busy || !widget || (isScene() && !slot);
+  byId('pinSizing').hidden = isScene() || !!slot || !widget;
+  byId('pinSize').disabled = busy;
+  byId('clearSlot').hidden = isScene() ? !first : !slot;
+  byId('clearSlot').disabled = busy;
+  byId('clearSlot').textContent = isScene() ? 'Clear slot' : 'Deselect slot';
+  for (const id of ['automatic','hideWidget','resetWidget']){
+    byId(id).hidden = isScene();
+    byId(id).disabled = busy || !widget;
+  }
+}
+function sceneThumbnail(scene){
+  const box = element('span',null,'mini');
+  box.setAttribute('aria-hidden','true');
+  const occupied = new Set(Object.values(scene.widgets));
+  for (const slot of sceneSlots()){
+    if ((slot==='shelf' && !occupied.has(slot)) || (isShelfHalf(slot) && occupied.has('shelf'))) continue;
+    const dot = element('i');
+    dot.dataset.filled = occupied.has(slot);
+    dot.dataset.wide = wideSlots.includes(slot);
+    box.append(dot);
+  }
+  return box;
+}
+function renderScenes(){
+  const entries = Object.entries(settings.scenes);
+  byId('emptyScenes').hidden = Boolean(entries.length);
+  byId('scenes').replaceChildren(...entries.map(([name,scene])=>{
+    const button = element('button');
+    button.type = 'button';
+    button.disabled = busy;
+    button.setAttribute('aria-pressed',sceneName===name);
+    const copy = element('span');
+    copy.append(element('strong',name),element('small',`${Math.round(scene.brightness*100)}% · ${duration(scene.seconds)}`));
+    button.append(sceneThumbnail(scene),copy);
+    button.onclick = () => { if (!busy) openScene(name); };
+    const li = element('li');
+    li.append(button);
+    return li;
+  }));
+}
+function duration(seconds){
+  const minutes = Math.floor(seconds/60), remainder = seconds%60;
+  return [minutes ? `${minutes}m` : '',remainder ? `${remainder}s` : ''].filter(Boolean).join(' ');
+}
+function snapshot(){
+  return JSON.stringify([byId('sceneName').value,byId('brightness').value,byId('seconds').value,
+    Object.entries(draft.widgets).sort(([a],[b])=>a.localeCompare(b))]);
+}
+function sceneChanged(){
+  return Boolean(draft && snapshot()!==baseline);
 }
 function openScene(name, force=false){
-  if (!force && !byId('sceneForm').hidden && JSON.stringify(readDraft()) !== originalDraft &&
-      !window.confirm('Discard unsaved scene changes?')) return;
-  selectedScene = name;
+  if (!force && sceneChanged() && !window.confirm('Discard unsaved scene changes?')) return;
+  sceneName = name;
   const scene = Object.hasOwn(settings.scenes,name) ? settings.scenes[name] : null;
-  byId('sceneForm').hidden = false;
-  byId('sceneEditorTitle').textContent = scene ? 'Edit '+name : 'Create a scene';
+  draft = {widgets:Object.assign(Object.create(null),scene?.widgets)};
   byId('sceneName').value = name;
   byId('sceneName').readOnly = Boolean(scene);
   byId('brightness').value = scene ? Math.round(scene.brightness*100) : 35;
   byId('seconds').value = scene?.seconds ?? 180;
-  setSceneLayout(scene?.widgets || {});
-  byId('runScene').hidden = !scene;
-  byId('armScene').hidden = !scene;
-  originalDraft = JSON.stringify(readDraft());
-  renderSceneList();
-  sceneStatus();
-  if (!force) byId(scene ? 'brightness' : 'sceneName').focus();
+  selection.scene = {slot:'',widget:''};
+  byId('widgetSearch').value = '';
+  baseline = snapshot();
+  status('editorStatus');
+  status('sceneStatus');
+  renderEditor();
+  if (!force) (name ? byId('canvasTitle') : byId('sceneName')).focus();
 }
-function setSceneLayout(widgets){
-  const location = new Map(Object.entries(widgets).map(([id,slot])=>[slot,id]));
-  const inventory = new Map(settings.widgets.map(({id,name})=>[id,name]));
-  for (const id of Object.keys(widgets)){
-    if (!inventory.has(id)) inventory.set(id,sceneWidgetLabels.get(id) || id);
-  }
-  const items = [...inventory].map(([id,name])=>({id,name}));
-  for (const slot of sceneSlots){
-    const select = byId('scene-'+slot);
-    options(select,items,'Empty');
-    select.value = location.get(slot) || '';
+function renderSceneState(){
+  byId('brightnessValue').value = byId('brightness').value+'%';
+  byId('saveScene').disabled = busy || Boolean(sceneName && !sceneChanged());
+  byId('runScene').hidden = !sceneName;
+  byId('armScene').hidden = !sceneName;
+  byId('runScene').disabled = busy;
+  byId('armScene').disabled = busy;
+  if (isScene()){
+    byId('canvasTitle').textContent = sceneName || 'New scene';
+    byId('canvasNote').textContent = sceneChanged() ? 'Unsaved scene changes' : sceneName ? 'Saved scene' : '';
   }
 }
-async function performScene(action){
-  if (sceneBusy) return;
-  sceneBusy = true;
-  byId('sceneFields').disabled = true;
-  byId('newScene').disabled = true;
-  byId('disconnect').disabled = true;
-  byId('connect').querySelector('button').disabled = true;
-  for (const button of byId('scenes').querySelectorAll('button')) button.disabled = true;
-  sceneStatus('Working…');
-  try { sceneStatus(await action()); }
-  catch(error){ sceneStatus(error.message,true); }
+function renderCenter(){
+  if (!centerPreference) return;
+  const values = Object.entries(centerChoices);
+  if (centerPreference.mode==='rotation') values.push(['rotation','Current rotation']);
+  const select = byId('centerChoice');
+  select.replaceChildren(...values.map(([value,label])=>new Option(label,value)));
+  select.value = centerPreference.mode==='pinned' ? centerPreference.scenes[0] : centerPreference.mode;
+}
+function renderEditor(){
+  const scene = isScene();
+  byId('restTab').setAttribute('aria-pressed',!scene);
+  byId('sceneTab').setAttribute('aria-pressed',scene);
+  byId('sceneShelf').hidden = !scene;
+  byId('sceneForm').hidden = !scene;
+  byId('sceneActions').hidden = !scene;
+  byId('restCenter').hidden = scene || !centerPreference;
+  byId('capture').textContent = scene ? 'Use visible layout' : 'Refresh visible layout';
+  byId('canvasTitle').textContent = scene ? sceneName || 'New scene' : 'Resting view';
+  for (const id of ['capture','newScene','disconnect','restTab','sceneTab','saveCenter','centerChoice','widgetSearch',
+    'sceneName','brightness','seconds']) byId(id).disabled = busy;
+  renderCanvas();
+  renderPicker();
+  renderSceneState();
+  if (scene) renderScenes();
+}
+async function perform(target, action){
+  if (busy) return;
+  busy = true;
+  const focus = document.activeElement;
+  if (settings) renderEditor();
+  status(target,'Working…');
+  try { status(target,await action()); }
+  catch(error){ status(target,error.message,true); }
   finally {
-    sceneBusy = false;
-    byId('sceneFields').disabled = false;
-    byId('newScene').disabled = false;
-    byId('disconnect').disabled = false;
-    byId('connect').querySelector('button').disabled = false;
-    for (const button of byId('scenes').querySelectorAll('button')) button.disabled = false;
+    busy = false;
+    if (settings) renderEditor();
+    if (focus?.isConnected && !focus.closest('[hidden]') && !focus.disabled) focus.focus({preventScroll:true});
+    else if (focus?.dataset.slot) byId('canvas').querySelector(`[data-slot="${focus.dataset.slot}"]`)?.focus({preventScroll:true});
   }
 }
-function renderHoliday(){
-  const h = settings.holiday;
-  byId('holidaySection').hidden = !h;
-  if (!h) return;
-  options(byId('holidayMode'),[{id:'auto',name:'Automatic (each look in its season)'},{id:'off',name:'Off'},
-    ...h.looks.map(l=>({id:l.id,name:l.name+', always'}))]);
-  byId('holidayMode').value=h.mode;
-  const now = h.looks.find(l=>l.id===h.current);
-  byId('holidayNow').textContent = now ? now.name+' is up now.' : 'No holiday look is up now.';
-}
-async function load(){
-  settings = await request('/api/settings');
-  const dates = settings.quiet_hours.split('-');
-  byId('quietStart').value=dates[0] || '';
-  byId('quietEnd').value=dates[1] || '';
-  renderHoliday();
-  options(byId('widget'),settings.widgets);
-  renderWidget();
-  selectedScene = '';
-  const supported = settings.scene_slots ?? corners;
-  sceneSlots = mirrorSlots.filter(slot=>supported.includes(slot));
-  renderSceneSlots();
-  sceneWidgetLabels.clear();
-  for (const widget of settings.widgets) sceneWidgetLabels.set(widget.id,widget.name);
-  byId('sceneForm').hidden = true;
-  sceneStatus();
-  renderSceneList();
-  byId('controls').hidden=false;
-  byId('disconnect').hidden=false;
-}
-async function perform(message, action){
-  try { await action(); status(message); }
-  catch(error){ status(error.message,true); }
-}
-
-options(byId('slot'),corners.map(id=>({id,name:title(id)})),'Use current corner');
-function renderSceneSlots(){
-  const map = byId('sceneSlots');
-  map.dataset.expanded = sceneSlots.includes('center');
-  map.replaceChildren();
-  for (const slot of sceneSlots){
-    const label = document.createElement('label');
-    label.dataset.slot = slot;
-    label.append(title(slot));
-    const select = document.createElement('select');
-    select.id = 'scene-'+slot;
-    select.onchange = () => {
-      if (!select.value) return;
-      for (const other of sceneSlots){
-        if (other === slot) continue;
-        const previous = byId('scene-'+other);
-        if (previous.value === select.value || overlaps(slot,other)) previous.value = '';
-      }
-    };
-    label.append(select);
-    map.append(label);
+function setDraftSlot(id,slot){
+  for (const [widget,at] of Object.entries(draft.widgets)){
+    if (widget===id || (id ? overlaps(slot,at) : slot===at)) delete draft.widgets[widget];
   }
+  if (id) draft.widgets[id] = slot;
 }
-byId('connect').onsubmit = event => {
-  event.preventDefault();
-  token=byId('token').value.trim();
-  perform('Connected to Glass',async () => { await load(); byId('token').value=''; });
-};
-byId('disconnect').onclick = () => {
-  token=''; settings=null;
-  byId('controls').hidden=true;
-  byId('disconnect').hidden=true;
-  byId('token').value='';
-  status('Disconnected');
-};
-document.querySelectorAll('[data-mode]').forEach(button => {
-  button.onclick=()=>perform('Screen command sent',()=>request('/api/mode','POST',{mode:button.dataset.mode}));
-});
-byId('quietForm').onsubmit = event => {
-  event.preventDefault();
-  const from=byId('quietStart').value, to=byId('quietEnd').value;
-  if (!from || !to){ status('Enter both a start and an end time.',true); return; }
-  perform('Quiet hours saved',()=>request('/api/settings/quiet-hours','PUT',{window:from+'-'+to}));
-};
-byId('disableQuiet').onclick=()=>perform('Quiet hours disabled',async ()=>{
-  await request('/api/settings/quiet-hours','PUT',{window:''});
-  byId('quietStart').value=''; byId('quietEnd').value='';
-});
-byId('holidayForm').onsubmit = event => {
-  event.preventDefault();
-  perform('Holiday mode saved',async ()=>{
-    await request('/api/settings/holiday','PUT',{mode:byId('holidayMode').value});
-    settings = await request('/api/settings'); renderHoliday();
+function place(id,slot){
+  if (busy || !id) return;
+  active().slot = slot;
+  active().widget = id;
+  if (isScene()){
+    setDraftSlot(id,slot);
+    renderCanvas();
+    renderPicker();
+    renderSceneState();
+    status('editorStatus',`${nameOf(id)} placed in ${names[slot]}.`);
+  } else updateWidget(id,'show',slot,slot ? '' : byId('pinSize').value);
+}
+function updateWidget(id,action,slot,size){
+  if (!id) return;
+  perform('editorStatus',async ()=>{
+    await request('/api/settings/widget','PUT',{id,action,...(slot ? {slot} : {}),...(size ? {size} : {})});
+    settings = await request('/api/settings');
+    inventory(settings);
+    visible = [];
+    byId('pinSize').value = '';
+    if (action!=='show' && active().widget===id) active().slot = '';
+    return action==='show' ? `${nameOf(id)} pinned${slot ? ' to '+names[slot] : ' automatically'}.`
+      : `${nameOf(id)} · ${widgetDetail(id)}.`;
   });
-};
-byId('widget').onchange=renderWidget;
-byId('widgetForm').onsubmit = event => {
-  event.preventDefault();
-  const id=byId('widget').value, action=event.submitter?.value || 'show';
-  const slot=byId('slot').value, size=byId('size').value;
-  perform('Widget preference saved',async ()=>{
-    await request('/api/settings/widget','PUT',{id,action,...(action==='show' && slot ? {slot} : {}),
-      ...(action==='show' && size ? {size} : {})});
-    settings.preferences=(await request('/api/settings')).preferences;
-    renderWidget();
-  });
-};
-byId('newScene').onclick = () => openScene('');
-byId('copyLayout').onclick = () => performScene(async () => {
+}
+async function capture(){
   const screen = await request('/api/screen');
   const reports = screen.displays.filter(d=>d.fresh && d.report?.visible && d.report?.renderer_ok!==false);
   const kiosk = reports.find(d=>d.report.kiosk) || (reports.length===1 ? reports[0] : null);
   if (!screen.probe_confirmed || !kiosk || kiosk.report.scene==='off') throw Error('No fresh visible mirror layout is available.');
   if (['widgets','widget_catalog','widget_layout'].includes(kiosk.report.scene))
-    throw Error('Close the widget view to copy the active layout.');
-  const widgets = Object.create(null);
-  for (const widget of kiosk.report.widgets){
-    if (!sceneSlots.includes(widget.slot) || widget.preview) continue;
-    if (Object.values(widgets).some(slot=>overlaps(slot,widget.slot))) continue;
-    widgets[widget.id] = widget.slot;
-    if (!sceneWidgetLabels.has(widget.id)) sceneWidgetLabels.set(widget.id,widget.label || widget.id);
+    throw Error('Close the widget view to capture the active layout.');
+  const slots = editSlots();
+  const widgets = kiosk.report.widgets.filter(w=>slots.includes(w.slot) && !w.preview);
+  for (const w of widgets) if (!labels.has(w.id) && w.label) labels.set(w.id,w.label);
+  if (!isScene()){
+    visible = widgets;
+    return 'Visible layout refreshed.';
   }
-  setSceneLayout(widgets);
-  return 'Visible layout copied. Save the scene to keep this layout.';
-});
+  draft.widgets = Object.create(null);
+  for (const w of widgets) if (!Object.values(draft.widgets).some(slot=>overlaps(slot,w.slot))) draft.widgets[w.id] = w.slot;
+  return 'Visible layout copied into the scene draft.';
+}
+function switchEditor(next){
+  if (busy || next===mode) return;
+  mode = next;
+  byId('widgetSearch').value = '';
+  status('editorStatus');
+  if (isScene() && !draft) openScene(Object.keys(settings.scenes)[0] || '',true);
+  else renderEditor();
+}
+function renderPreferences(){
+  const [from,to] = settings.quiet_hours.split('-');
+  byId('quietStart').value = from || '';
+  byId('quietEnd').value = to || '';
+  const h = settings.holiday;
+  byId('holidaySection').hidden = !h;
+  if (!h) return;
+  const options = [['auto','Automatic'],['off','Off'],...h.looks.map(look=>[look.id,look.name])];
+  byId('holidayMode').replaceChildren(...options.map(([id,label])=>new Option(label,id)));
+  byId('holidayMode').value = h.mode;
+  const now = h.looks.find(look=>look.id===h.current);
+  byId('holidayNow').textContent = now ? now.name+' is up now.' : '';
+}
+
+byId('canvasTitle').tabIndex = -1;
+byId('connect').onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  const submit = event.submitter || byId('connect').querySelector('button');
+  submit.disabled = true;
+  token = byId('token').value.trim();
+  await perform('status',async ()=>{
+    settings = await request('/api/settings');
+    centerPreference = await request('/api/center').catch(()=>null);
+    inventory(settings);
+    renderCenter();
+    renderPreferences();
+    byId('token').value = '';
+    byId('controls').hidden = false;
+    byId('disconnect').hidden = false;
+    byId('connect').hidden = true;
+    return '';
+  });
+  submit.disabled = false;
+  if (settings) byId('restTab').focus();
+};
+byId('disconnect').onclick = () => {
+  if (busy || (sceneChanged() && !window.confirm('Discard unsaved scene changes?'))) return;
+  token = '';
+  settings = centerPreference = draft = null;
+  sceneName = baseline = dragging = '';
+  visible = [];
+  labels.clear();
+  mode = 'rest';
+  selection.rest = {slot:'',widget:''};
+  selection.scene = {slot:'',widget:''};
+  byId('widgetSearch').value = '';
+  byId('controls').hidden = true;
+  byId('disconnect').hidden = true;
+  byId('connect').hidden = false;
+  byId('token').focus();
+};
+byId('restTab').onclick = () => switchEditor('rest');
+byId('sceneTab').onclick = () => switchEditor('scene');
+byId('newScene').onclick = () => openScene('');
+byId('widgetSearch').oninput = renderPicker;
+byId('placeWidget').onclick = () => place(active().widget,active().slot);
+byId('capture').onclick = () => perform('editorStatus',capture);
+byId('clearSlot').onclick = () => {
+  if (isScene()){
+    setDraftSlot('',active().slot);
+    status('editorStatus',names[active().slot]+' cleared.');
+  } else active().slot = '';
+  renderCanvas();
+  renderPicker();
+  renderSceneState();
+};
+for (const [id,action] of [['automatic','unpin'],['hideWidget','hide'],['resetWidget','reset']]){
+  byId(id).onclick = () => updateWidget(active().widget,action);
+}
+byId('saveCenter').onclick = () => {
+  const choice = byId('centerChoice').value;
+  if (choice==='rotation') return;
+  perform('editorStatus',async ()=>{
+    const mode = choice==='auto' ? 'auto' : 'pinned';
+    centerPreference = await request('/api/center','PUT',{...centerPreference,mode,
+      scenes:mode==='auto' ? centerPreference.scenes : [choice]});
+    renderCenter();
+    visible = [];
+    return 'Resting center saved.';
+  });
+};
+byId('sceneForm').oninput = renderSceneState;
 byId('sceneForm').onsubmit = event => {
   event.preventDefault();
-  const {name: input, ...scene} = readDraft();
-  const name = input.trim().replace(/\s+/g,' ').toLowerCase();
-  if (!/^[a-z0-9 -]{1,40}$/.test(name)){
-    sceneStatus('Use a name of up to 40 letters, digits, spaces or dashes.',true);
-    return;
-  }
-  if (!selectedScene && Object.hasOwn(settings.scenes,name)){
-    sceneStatus('That scene already exists. Choose it from the list to edit it.',true);
-    return;
-  }
-  performScene(async () => {
+  const name = byId('sceneName').value.trim().replace(/\s+/g,' ').toLowerCase();
+  if (!/^[a-z0-9 -]{1,40}$/.test(name)) return status('sceneStatus','Use 1–40 letters, digits, spaces or dashes.',true);
+  if (!sceneName && Object.hasOwn(settings.scenes,name)) return status('sceneStatus','Open the existing scene to edit it, or choose another name.',true);
+  const brightness = Number(byId('brightness').value)/100;
+  // Preserve the exact saved brightness when the percentage slider was left alone.
+  const previous = settings.scenes[name]?.brightness;
+  const scene = {brightness:previous!==undefined && Math.round(previous*100)===Number(byId('brightness').value) ? previous : brightness,
+    seconds:Number(byId('seconds').value),widgets:{...draft.widgets}};
+  perform('sceneStatus',async ()=>{
     await request('/api/scenes/'+encodeURIComponent(name),'PUT',scene);
     settings.scenes[name] = scene;
     openScene(name,true);
-    return 'Scene saved';
+    return 'Scene saved.';
   });
 };
 for (const [id,action,message] of [
-  ['runScene','run','Scene started'],
-  ['armScene','arm','Armed for the next walk-up for two hours']
+  ['runScene','run','Saved scene started.'],['armScene','arm','Saved scene armed for the next walk-up within two hours.']
 ]){
-  byId(id).onclick = () => performScene(async () => {
-    await request('/api/scenes/'+encodeURIComponent(selectedScene)+'/'+action,'POST');
+  byId(id).onclick = () => perform('sceneStatus',async ()=>{
+    await request('/api/scenes/'+encodeURIComponent(sceneName)+'/'+action,'POST');
     return message;
   });
 }
+for (const button of document.querySelectorAll('[data-mode]')){
+  button.onclick = () => perform('preferenceStatus',async ()=>{
+    await request('/api/mode','POST',{mode:button.dataset.mode});
+    visible = [];
+    return 'Screen command sent.';
+  });
+}
+byId('quietForm').onsubmit = event => {
+  event.preventDefault();
+  const from = byId('quietStart').value, to = byId('quietEnd').value;
+  perform('preferenceStatus',async ()=>{
+    await request('/api/settings/quiet-hours','PUT',{window:from+'-'+to});
+    settings.quiet_hours = from+'-'+to;
+    return 'Quiet hours saved.';
+  });
+};
+byId('disableQuiet').onclick = () => perform('preferenceStatus',async ()=>{
+  await request('/api/settings/quiet-hours','PUT',{window:''});
+  settings.quiet_hours = '';
+  byId('quietStart').value = byId('quietEnd').value = '';
+  return 'Quiet hours disabled.';
+});
+byId('holidayForm').onsubmit = event => {
+  event.preventDefault();
+  const mode = byId('holidayMode').value;
+  perform('preferenceStatus',async ()=>{
+    await request('/api/settings/holiday','PUT',{mode});
+    settings = await request('/api/settings');
+    inventory(settings);
+    renderPreferences();
+    return 'Holiday mode saved.';
+  });
+};
 </script>
 </body>
 </html>

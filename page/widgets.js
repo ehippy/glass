@@ -442,6 +442,37 @@ function boxParticles(w, geo, i0, i1){
   }
   return i0;
 }
+// Two short rows leave enough room for weekday names and readings in a portrait corner.
+function forecastCornerBox(geo){
+  const h = 80, bottom = geo.y > 480;
+  return {x:geo.right ? geo.x - geo.width : geo.x, y:bottom ? geo.y + 30 - h : geo.y - 20,
+    w:geo.width, h};
+}
+function paintForecastCorner(g, geo, days, paint){
+  const b = forecastCornerBox(geo), cols = Math.min(4, days.length), cell = b.w / cols;
+  type(g, 'caps');
+  g.textAlign = geo.align; g.fillStyle = '#b8c7d5';
+  paint(days.length === 7 ? '7-DAY HIGHS' : 'DAILY HIGHS', geo.x, b.y + 6);
+  days.forEach((day, i) => {
+    const x = b.x + cell * (i % cols + 0.5);
+    const y = b.y + 24 + Math.floor(i / cols) * 30;
+    const label = day.label === 'Today' ? 'Today' : day.label.slice(0, 3);
+    g.textAlign = 'center'; g.fillStyle = '#b8c7d5';
+    paint(fitText(g, label, 'detail', cell - 4), x, y);
+    const value = `${day.temp}°`, glyph = day.icon && weatherGlyph(day.icon);
+    const height = 13, width = glyph ? Math.min(17, height * glyph.width / glyph.height) : 0;
+    const iconRoom = glyph ? width + 4 : 0;
+    let size = 18;
+    type(g, 'title', size);
+    while (size > 10 && g.measureText(value).width + iconRoom > cell - 4) type(g, 'title', --size);
+    const showGlyph = glyph && g.measureText(value).width + iconRoom <= cell - 4;
+    const offset = showGlyph ? iconRoom / 2 : 0;
+    g.fillStyle = '#f5f5f5';
+    paint(value, x + offset, y + 15);
+    if (showGlyph) g.drawImage(glyph.canvas, glyph.left, glyph.top, glyph.width, glyph.height,
+      x + offset - g.measureText(value).width / 2 - iconRoom, y + 15 - height / 2, width, height);
+  });
+}
 function drawWidget(w, i0, i1, cache){
   const geo = widgetGeometry(w.slot);
   // the video playing in the page: its picture (drawn in the frame loop, see videoRect) with wisps
@@ -470,6 +501,7 @@ function drawWidget(w, i0, i1, cache){
     }
     return;
   }
+  if (w.kind === 'forecast_compact'){ away(i0,i1); return; }
   // The swarm supplies a small accent; small typography is drawn sharply above the bloom.
   // A message's accents (its mark, icon, cover room) don't depend on its words, so a list
   // cycling its rows in a corner changes only the crisp text, not the particles.
@@ -569,6 +601,7 @@ function paintWidgetText(g,tc,list,only=null){
     const paint=(text,x,y)=>{g.fillText(text,x,y);rendered.push({text,x,y});};
     const geo = widgetGeometry(w.slot), d = w.data;
     if (geo.shelf || w.kind === 'gauges'){ paintBox(g, w.kind === 'gauges' ? {...w, wide: rowFree(w, list)} : w, geo, paint); continue; }
+    if (w.kind === 'forecast_compact'){ paintForecastCorner(g, geo, d.days, paint); continue; }
     if (w.id === 'local/notes'){
       // Use the full row when free, while respecting a neighboring widget's slot.
       const row = w.slot.split('-')[0];
@@ -942,7 +975,8 @@ function syncArt(){
     for (const [slot, {widget}] of slots){
       const geo = widgetGeometry(slot);
       const box = widget.kind === 'gauges' ? gaugeBox(widget, geo) :
-        widget.kind === 'video' ? videoBox(widget, geo) : null;
+        widget.kind === 'video' ? videoBox(widget, geo) :
+        widget.kind === 'forecast_compact' ? forecastCornerBox(geo) : null;
       if (slot.startsWith('top-')) top = Math.max(top, box ? box.y + box.h : geo.y + 54);
       if (slot.startsWith('bottom-') || slot.startsWith('shelf')){
         bottom = Math.min(bottom, geo.shelf ? geo.y : box?.y ?? geo.y - 32);

@@ -107,13 +107,9 @@ pub fn init(cfg: &config::Web, video: &config::Video, hub: Hub) {
 /// The live web window's claim on the panel's turn, so mpv can pass its turn to the window
 /// instead of restoring while someone is still reading a page.
 pub fn cover() -> Option<u64> {
-    WEB.get()?
-        .window
-        .lock()
-        .unwrap()
-        .as_mut()
-        .filter(|w| matches!(w.child.try_wait(), Ok(None)))
-        .map(|w| w.panel)
+    let mut slot = WEB.get()?.window.lock().unwrap();
+    let w = slot.as_mut()?;
+    matches!(w.child.try_wait(), Ok(None)).then(|| w.panel)
 }
 
 /// Closes the window on "clear the screen" and when the mirror goes off, like the framed page.

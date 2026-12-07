@@ -10,6 +10,9 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-07
+- Full-screen web sites now come up turned for the glass: "show me the Times" reads upright, the way videos already did, and the panel straightens itself back when the page closes
+
 ## 2026-12-06
 - The weather is two widgets with two honest names: a Today's weather corner, and a seven-day forecast — and the forecast board now really shows seven days at rest, Today first, instead of an hours strip
 

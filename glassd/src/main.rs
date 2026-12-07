@@ -124,7 +124,7 @@ async fn main() -> anyhow::Result<()> {
         hub.state("off");
     }
     pop::init(hub.clone());
-    web::init(&cfg.web, hub.clone());
+    web::init(&cfg.web, &cfg.video, hub.clone());
 
     // Notes from other agents: the inbox lives here; the native brain chimes and speaks them.
     let (note_tx, note_rx) = mpsc::unbounded_channel();

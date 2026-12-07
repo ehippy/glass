@@ -10,6 +10,9 @@
 //! gets, and what "full screen" asks for. It has its own profile and a DevTools port on localhost, so
 //! she can read what's on it ("mention a headline or two") and scroll it. It closes when asked, on
 //! "clear the screen", when the mirror goes off, and after `window_minutes`.
+//! A site turns its own page for a monitor, never for a portrait glass, so while the window is up
+//! the panel turns the way a video turns it: `[video] mpv_before` on open and `mpv_after` on the
+//! close of whichever window was last over the glass (never while an mpv still needs it turned).
 //!
 //! What can be shown: favorites from `[web] favorites_file` (re-read on every request: a name, other
 //! names to say, a url, a zoom for framed pages laid out wider than the mirror, full_screen to always
@@ -35,6 +38,9 @@ const PROFILE: &str = ".cache/glass-web-window";
 
 struct Web {
     cfg: config::Web,
+    /// The panel turn `[video]` uses for mpv: a kiosk site can't turn itself any more than mpv can.
+    turn_before: String,
+    turn_after: String,
     hub: Hub,
     http: reqwest::Client,
     window: Mutex<Option<Window>>,
@@ -46,6 +52,8 @@ struct Window {
     url: String,
     /// Counts windows, so an old one's timer doesn't close a newer one.
     n: u64,
+    /// This window's claim on the panel's turn (video::PANEL), released when it ends.
+    panel: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -73,13 +81,35 @@ struct Favorites {
     pages: Vec<Favorite>,
 }
 
-pub fn init(cfg: &config::Web, hub: Hub) {
+pub fn init(cfg: &config::Web, video: &config::Video, hub: Hub) {
     let http = reqwest::Client::builder().timeout(Duration::from_secs(6)).build().unwrap_or_default();
-    // a window left by a glassd that stopped
+    // a window left by a glassd that stopped: take it down
     let _ = std::process::Command::new("pkill").args(["-f", PROFILE]).status();
-    if WEB.set(Web { cfg: cfg.clone(), hub: hub.clone(), http, window: Mutex::new(None) }).is_ok() {
+    // and straighten the panel back unconditionally: a glassd that went with a window up may have
+    // taken chromium with it, leaving the turn claimed by nothing at all
+    let after = video.mpv_after.clone();
+    tokio::spawn(async move { crate::video::run_shell(&after).await });
+    let (turn_before, turn_after) = (video.mpv_before.clone(), video.mpv_after.clone());
+    if WEB.set(Web {
+        cfg: cfg.clone(),
+        turn_before,
+        turn_after,
+        hub: hub.clone(),
+        http,
+        window: Mutex::new(None),
+    })
+    .is_ok()
+    {
         tokio::spawn(follow(hub));
     }
+}
+
+/// The live web window's claim on the panel's turn, so mpv can pass its turn to the window
+/// instead of restoring while someone is still reading a page.
+pub fn cover() -> Option<u64> {
+    let mut slot = WEB.get()?.window.lock().unwrap();
+    let w = slot.as_mut()?;
+    matches!(w.child.try_wait(), Ok(None)).then(|| w.panel)
 }
 
 /// Closes the window on "clear the screen" and when the mirror goes off, like the framed page.
@@ -306,14 +336,18 @@ impl Web {
             return "error: full-screen pages are off ([web] browser is empty)".into();
         }
         let scale = zoom.unwrap_or(self.cfg.window_zoom).clamp(0.5, 4.0);
-        match self.open_window(&url, &title, scale) {
+        match self.open_window(&url, &title, scale).await {
             Ok(()) => format!("Showing {title}, full screen."),
             Err(e) => format!("error: couldn't open {title} ({e})"),
         }
     }
 
-    fn open_window(&self, url: &str, title: &str, scale: f64) -> Result<(), String> {
+    async fn open_window(&self, url: &str, title: &str, scale: f64) -> Result<(), String> {
         self.close_frame();
+        // claim the panel before closing any old window: that window's watcher can no longer hand
+        // the panel back out from under us. And turn before spawning, so the browser computes its
+        // layout for the portrait glass.
+        let panel = crate::video::claim_panel(crate::video::Cover::Web, &self.turn_before).await;
         self.close_window();
         let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
         let profile = format!("{home}/{PROFILE}");
@@ -347,10 +381,37 @@ impl Web {
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|e| format!("can't run {}: {e}", self.cfg.browser))?;
+            .map_err(|e| format!("can't run {}: {e}", self.cfg.browser));
+        let child = match child {
+            Ok(child) => child,
+            Err(e) => {
+                // nothing is over the glass any more, so the page gets the panel back
+                let other = crate::video::mpv_claim().map(|g| (crate::video::Cover::Mpv, g));
+                crate::video::release_panel((crate::video::Cover::Web, panel), other, &self.turn_after).await;
+                return Err(e);
+            }
+        };
         let n = crate::clock::now_ms();
-        *self.window.lock().unwrap() = Some(Window { child, title: title.to_string(), url: url.to_string(), n });
+        *self.window.lock().unwrap() = Some(Window { child, title: title.to_string(), url: url.to_string(), n, panel });
         tracing::info!("web: opened {url} full screen");
+        // whoever ends the window's turn gives the panel back: a requested close, the timeout, or
+        // chromium dying by itself, which no close call will ever be told about. When a newer
+        // window replaced this one, this release is a no-op — the newer claim holds the turn.
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(900)).await;
+                let live = WEB.get().is_some_and(|web| {
+                    web.window.lock().unwrap().as_mut().is_some_and(|w| w.n == n && matches!(w.child.try_wait(), Ok(None)))
+                });
+                if !live {
+                    break;
+                }
+            }
+            if let Some(web) = WEB.get() {
+                let other = crate::video::mpv_claim().map(|g| (crate::video::Cover::Mpv, g));
+                crate::video::release_panel((crate::video::Cover::Web, panel), other, &web.turn_after).await;
+            }
+        });
         if self.cfg.window_minutes > 0 {
             let minutes = self.cfg.window_minutes;
             tokio::spawn(async move {

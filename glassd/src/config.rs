@@ -394,8 +394,10 @@ pub struct Video {
     pub duck_volume: f64,
     pub extra_args: Vec<String>,
     /// Shell commands run before mpv starts and after it exits (and when glassd starts, in case it
-    /// went while mpv was up): on the mirror, turning the panel for mpv's full-screen window, which
-    /// can't turn its own subtitles, and back for the page, which turns itself.
+    /// went while mpv was up): on the mirror, turning the panel for whatever covers full screen and
+    /// can't turn itself — mpv's window (which can't turn its own subtitles) and the full-screen
+    /// web window (whose site turns itself for a monitor, never for a portrait glass) — and back
+    /// for the page, which turns itself.
     pub mpv_before: String,
     pub mpv_after: String,
     /// Play in the page's <video> (inside the swarm) when the browser can decode the file (H.264,

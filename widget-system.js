@@ -41,7 +41,10 @@
     // a stat with a picture (a game's cover): the cover beside its name, the number under it
     if (kind === 'stat' && d.art) return {kind:'message', data:{headline:String(d.label || d.value), caption:String(d.value).toUpperCase(), art:d.art, state:'idle', source:''}};
     if (['stat','countdown','message','video'].includes(kind)) return {kind, data:d};
-    // the forecast folded: what it's like out right now
+    // the forecast folded: what it's like out right now (with days on the board, the
+    // ride-along 'now' is the only place that still knows); older hour shapes still work
+    if (kind === 'forecast' && d.now)
+      return {kind:'stat', data:{value:`${d.now.temp}°`, label:d.now.label ? d.now.label[0].toUpperCase() + d.now.label.slice(1) : 'Outside', icon:d.now.icon}};
     if (kind === 'forecast' && d.hours.length)
       return {kind:'stat', data:{value:`${d.hours[0].temp}°`, label:d.hours[0].label === 'Now' ? (d.sky ? d.sky[0].toUpperCase() + d.sky.slice(1) : 'Outside') : d.hours[0].label, icon:d.hours[0].icon}};
     if (kind === 'list' && d.items.length){
@@ -123,11 +126,14 @@
       add('local/timer', 'countdown', t.ends_ms - now <= 60000 ? 'attention' : 'activity', 'top-left',
         {value:countdownText(t.ends_ms, now), label:t.label, more:timers.length - 2}, {pinned:true, deadline:t.ends_ms});
     }
-    // the forecast leads with now, so while it's around a separate weather corner says it twice;
-    // unless the household pinned it, which always wins
-    const forecastHours = (s.sky && s.sky.hours) || [];
+    // the seven-day board draws days, not the current hour, so the today corner keeps its
+    // place; only the hours fallback (older states) starts with a Now column, and then a
+    // separate weather corner would say it twice — unless the household pinned it, which always wins
+    const skyHours = (s.sky && s.sky.hours) || [];
+    const skyWeek = ((s.sky && s.sky.week) || []).map(d => ({label:d.day, temp:d.hi, icon:d.icon}));
+    const boardShowsNow = skyHours.length > 0 && skyWeek.length === 0;
     const weatherPinned = !!prefs['local/weather']?.pinned;
-    if (s.weather && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !forecastHours.length)){
+    if (s.weather && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !boardShowsNow)){
       add('local/weather', 'stat', 'ambient', 'top-right',
         {value:`${s.weather.temp}°`, label:s.weather.label, icon:s.weather.icon});
     }
@@ -144,16 +150,16 @@
         source:n.from, state:n.level === 'urgent' ? 'error' : n.level === 'notice' ? 'running' : 'idle',
       }, {pinned:n.level !== 'info', size:long ? 'wide' : 'medium'});
     }
-    // now and the next few hours, across the shelf (from glassd's sky report): the one place the
-    // outside temperature lives, so nothing else needs to repeat it
-    const hours = forecastHours;
+    // the week across the shelf (from glassd's sky report): the one place the outside
+    // temperature lives, so nothing else needs to repeat it
     // (the weather scene is the forecast, full size)
-    if (hours.length && s.scene !== 'weather' && s.scene !== 'weather_week'){
+    if (skyHours.length && s.scene !== 'weather' && s.scene !== 'weather_week'){
       const nowCol = Number.isFinite(s.sky.temp) ? [{label:'Now', temp:s.sky.temp, icon:s.sky.icon}] : [];
       // the board IS the seven days: each column is a day (Today first), its high and its icon;
-      // the hour strip stays as the fallback shape in case a state carries only that
-      const weekDays = ((s.sky && s.sky.week) || []).map(d => ({label:d.day, temp:d.hi, icon:d.icon}));
-      add('local/forecast', 'forecast', 'ambient', 'top-right', {label:'7-Day', sky:s.sky.label || '', hours:(weekDays.length ? weekDays : [...nowCol, ...hours]).slice(0, 7)});
+      // the hour strip stays as the fallback shape in case a state carries only that.
+      // 'now' rides along so the folded corner form can still tell what it's like out right now
+      const now = Number.isFinite(s.sky.temp) ? {temp:Math.round(s.sky.temp), label:s.sky.label || '', icon:s.sky.icon} : null;
+      add('local/forecast', 'forecast', 'ambient', 'top-right', {label:'7-Day', sky:s.sky.label || '', now, hours:(skyWeek.length ? skyWeek : [...nowCol, ...skyHours]).slice(0, 7)});
     }
     // what's left of today's calendar
     const events = (s.agenda || []).filter(e => (e.end_ms || e.start_ms) > now).sort((a,b) => a.start_ms - b.start_ms);

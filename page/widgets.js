@@ -308,7 +308,7 @@ function npLayout(b, d){
 }
 // how many pages each plain list took when last drawn (see paintBox), so a paged one redraws on time
 const listPages = new Map(), LIST_PAGE_MS = 14000;
-const forecastCols = (b, hours) => Math.min(hours.length, Math.max(2, Math.floor(b.w / 78)));
+const forecastCols = (b, hours) => Math.min(hours.length, Math.max(2, Math.floor(b.w / 69)));
 function meterArc(b){
   const r = Math.min(b.h * 0.36, b.w * 0.34);
   return {cx:b.x + b.w / 2, cy:b.y + b.h * 0.60, r, a0:Math.PI * 0.80, sweep:Math.PI * 1.40};

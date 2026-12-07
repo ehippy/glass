@@ -158,7 +158,7 @@ args = { target = "local/weather", action = "show", slot = "bottom-left" }
 match = ["pin the weather", "pin weather", "pin my weather", "pin the weather widget", "show the weather widget", "show my weather widget", "place the weather widget", "add the weather widget", "pin today's weather", "pin todays weather"]
 tool = "configure_widget"
 args = { target = "local/weather", action = "show" }
-push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up"]
+push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up", "forecast"]
 kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 
 [[rule]]
@@ -174,7 +174,7 @@ args = { target = "local/weather", action = "unpin" }
 # get_weather). Guards (#23, #26): negations fall to the model, and a named place
 # or a second widget pushes the rule aside for the corner parser and the model.
 [[rule]]
-match = ["pin the forecast", "pin forecast", "pin my forecast", "pin the forecast widget", "pin the seven day forecast", "pin the seven-day forecast", "pin the seven day", "add the forecast widget", "place the forecast widget"]
+match = ["pin the forecast", "pin forecast", "pin my forecast", "pin the forecast widget", "pin the weather forecast", "pin weather forecast", "pin the seven day forecast", "pin the seven-day forecast", "pin the seven day", "add the forecast widget", "place the forecast widget"]
 tool = "configure_widget"
 args = { target = "local/forecast", action = "show" }
 push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up"]

@@ -2303,6 +2303,7 @@ mod tests {
             ("pin today's weather", "local/weather"),
             ("pin the forecast", "local/forecast"),
             ("pin the seven day forecast", "local/forecast"),
+            ("pin the weather forecast", "local/forecast"),
             ("add the forecast widget", "local/forecast"),
         ] {
             let rule = match_rule(&rules.rules, &w(said)).unwrap_or_else(|| panic!("{said:?} matched no rule"));

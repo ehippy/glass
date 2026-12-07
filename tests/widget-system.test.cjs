@@ -460,19 +460,27 @@ test('household size preferences override, and the agenda lists what is left of 
 });
 test('the agenda reaches into the days ahead once glassd numbers them',()=>{
  const agenda=[{title:'Standup',start_ms:now+20*60000,end_ms:now+35*60000,day:0},
-   {title:'Dentist',start_ms:now+26*3600000,end_ms:now+27*3600000,day:1},
+   {title:'Dentist',start_ms:now+26*3600000,end_ms:now+27*3600000,day:1,weekday:'Tue'},
    {title:'Trip',start_ms:now+3*86400000,end_ms:now+4*86400000,all_day:true,day:3,weekday:'Fri'}];
  const ahead=candidates(state({agenda}),now)[0];
  assert.equal(ahead.id,'local/agenda');assert.equal(ahead.kind,'list');
  assert.equal(ahead.data.label,'Up next','the list past today is not called Today');
  assert.deepEqual(ahead.data.items.map(i=>i.text),['Standup','Dentist','Trip']);
  assert.match(ahead.data.items[0].value,/^\d{1,2}:\d{2} (AM|PM)$/,'today is still just a time');
- assert.match(ahead.data.items[1].value,/^Tomorrow \d{1,2}:\d{2} (AM|PM)$/,'tomorrow carries its name');
- assert.equal(ahead.data.items[2].value,'Fri','further days carry the weekday');
- // today's events done: tomorrow alone keeps the widget standing
+ // short weekday, not "Tomorrow": the half-shelf's value column ellipsizes the long word
+ assert.match(ahead.data.items[1].value,/^Tue \d{1,2}:\d{2} (AM|PM)$/,'tomorrow carries its weekday');
+ assert.equal(ahead.data.items[2].value,'Fri','further days carry it too');
+ // today's events done: tomorrow alone keeps the widget standing; an old payload with no
+ // weekday falls back to the long word
  const later=candidates(state({agenda:[{title:'Tomorrow only',start_ms:now+30*3600000,end_ms:now+31*3600000,day:1}]}),now)[0];
  assert.equal(later.id,'local/agenda');assert.equal(later.data.label,'Up next');
- assert.equal(later.data.items[0].text,'Tomorrow only');
+ assert.match(later.data.items[0].value,/^Tomorrow \d{1,2}:\d{2} (AM|PM)$/);
+ // a scene form shows what's on today before anything tomorrow
+ const scene=candidates(state({sceneWidgets:{'local/agenda':'bottom-right'},agenda:[
+   {title:'Tonight',start_ms:now+3600000,end_ms:now+7200000,day:0},
+   {title:'Tomorrow thing',start_ms:now+26*3600000,end_ms:now+27*3600000,day:1,weekday:'Tue'}]}),now)
+   .find(w=>w.id==='local/agenda');
+ assert.equal(scene.kind,'message');assert.equal(scene.data.headline,'Tonight');
 });
 test('every sender kind has a small form',()=>{
  const forms={list:{label:'L',items:[{text:'a'}]},checklist:{label:'C',items:[{text:'a',ok:true},{text:'b',ok:false}]},

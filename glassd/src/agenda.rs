@@ -107,14 +107,15 @@ pub async fn run(cfg: config::Agenda, hub: Hub) {
             tracing::debug!("agenda: {} event(s) ahead", events.len());
             hub.send(json!({"t": "agenda", "events": events.iter().map(|e| {
                 // `day` is which calendar day ahead it starts on, so the page can label it
-                // without knowing the household's zone; only the far days need a weekday name
+                // without knowing the household's zone; every future day carries a short weekday,
+                // which is the only label the half-shelf's value column has room for
                 let starts = date_of(home, e.start_ms);
                 let mut ev = json!({
                     "title": e.title, "start_ms": e.start_ms, "end_ms": e.end_ms, "all_day": e.all_day, "calendar": e.calendar,
                 });
                 let day = starts.signed_duration_since(today).num_days().max(0);
                 ev["day"] = json!(day);
-                if day > 1 {
+                if day > 0 {
                     ev["weekday"] = json!(starts.format("%a").to_string());
                 }
                 ev
@@ -211,9 +212,9 @@ fn home_zone(name: &str) -> Tz {
     })
 }
 
-/// Events overlapping [from, to), sorted by start (all-day events first). `home` is the
-/// household's zone, which is what a date or time that names none means, whatever zone the window
-/// itself is written in.
+/// Events overlapping [from, to), in day order (each day's all-day events first, then by start).
+/// `home` is the household's zone, which is what a date or time that names none means, whatever
+/// the window itself is written in.
 pub fn parse(ics: &str, home: Tz, from: DateTime<Tz>, to: DateTime<Tz>) -> Vec<Event> {
     let events = vevents(&unfold(ics));
     // moved or cancelled instances of a recurring event, by its UID: they drop out of the series
@@ -292,7 +293,9 @@ pub fn parse(ics: &str, home: Tz, from: DateTime<Tz>, to: DateTime<Tz>) -> Vec<E
             }
         }
     }
-    out.sort_by_key(|e| (!e.all_day, e.start_ms));
+    // day-first, like merge: a busy calendar's later all-day event must not eat today's meetings
+    // out of the per-calendar copy that merge then dedupes
+    out.sort_by_key(|e| (date_of(home, e.start_ms), !e.all_day, e.start_ms));
     out.truncate(20);
     out
 }

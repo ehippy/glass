@@ -197,7 +197,7 @@ says so out loud when she stops listening.
 {"t":"relay","agent":"hermes","phase":"sending|delivered|sent|offline|failed|reply"}   a message's flight
 {"t":"not_for_me"}   overheard talk she let go     {"t":"thinking","phase":"words"}   the model's first words
 {"t":"sky","icon":"rain","wind":12,"wind_dir":270,"is_day":true,"hours":[{label,temp,icon}]}   every 15 min
-{"t":"agenda","events":[{"title","start_ms","end_ms","all_day"}]}   today's calendar
+{"t":"agenda","events":[{"title","start_ms","end_ms","all_day","day","weekday"}]}   the days ahead ([agenda] days)
 {"t":"say","text":"...","ms":2100}         one of her sentences as it starts playing; ms paces the caption
 {"t":"say_cut"}                            she was interrupted   {"t":"captions","on":false}   toggle
 {"t":"show","scene":"clock","hold":15}   {"t":"glitch","kind":"pop"}   (tools, or /api/display)
@@ -339,7 +339,7 @@ python3 -c 'import json,sys; [print(r["ts"][11:], r.get("path"), "|", r.get("hea
 
 Days older than `log_keep_days` (default 30) are deleted as each new day starts.
 
-## Agenda (today's calendar)
+## Agenda (the days ahead)
 
 Put your calendars' ICS links in `glassd/calendar.url` (private, git-ignored; see `[agenda]`),
 one per line, optionally named, `#` for comments:
@@ -351,8 +351,10 @@ Family = webcal://p01-caldav.icloud.com/published/2/...
 
 Google Calendar: Settings, the calendar, "Secret address in iCal format"; iCloud, Outlook and
 Fastmail have the same. glassd fetches them together every 10 minutes, merges them, and sends
-today's events (`{"t":"agenda","events":[{title, start_ms, end_ms, all_day, calendar}]}`); the
-page shows what's left of today as a list on the shelf. An event on two calendars (an invite
+the events from today through `[agenda] days` days ahead
+(`{"t":"agenda","events":[{title, start_ms, end_ms, all_day, calendar, day, weekday?}]}`, where
+`day` counts calendar days from today); the page shows them as a list on the shelf, today's rows
+first. An event on two calendars (an invite
 on both) shows once. A calendar that fails to load keeps its last good copy and is retried in
 two minutes. The file is re-read every round, so adding or removing a calendar needs no restart. Recurring events, exceptions and moved or cancelled instances are
 handled (`src/agenda.rs`); time zones the tz database doesn't know fall back to local time.

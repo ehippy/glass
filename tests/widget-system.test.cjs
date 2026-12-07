@@ -342,6 +342,21 @@ test('a shelf widget put in a corner goes there in its corner form',()=>{
  const scene=candidates(state({external,sceneWidgets:{'sender/glass/health':'top-right'},preferences:{'sender/glass/health':{pinned:true,slot:'top-left',size:'large'}}}),now).find(x=>x.id==='sender/glass/health');
  assert.equal(scene.size,'small');assert.equal(scene.preferred,'top-right');assert.equal(scene.kind,'gauges');
 });
+test('a saved scene can own the whole shelf, a half, and the center (issue #101)',()=>{
+ const external=[{id:'health',source:'glass',kind:'gauges',label:'Glass health',gauges:[{label:'CPU',value:30,text:'30%'}],size:'small',expires_ms:now+100000},
+   {id:'debug',source:'glass',kind:'list',label:'Debug',items:[{text:'asr',value:'ok'}],size:'small',expires_ms:now+100000}];
+ const whole=new Scheduler().select(candidates(state({sceneWidgets:{'sender/glass/health':'shelf','sender/glass/debug':'center'},external}),now),now);
+ const w=whole.find(x=>x.id==='sender/glass/health'),d=whole.find(x=>x.id==='sender/glass/debug');
+ assert.equal(w.slot,'shelf');assert.equal(w.size,'wide');
+ assert.equal(d.slot,'center');assert.equal(d.size,'large');
+ // named halves keep their side
+ const halves=new Scheduler().select(candidates(state({sceneWidgets:{'sender/glass/health':'shelf-left','sender/glass/debug':'shelf-right'},external}),now),now);
+ assert.deepEqual(halves.filter(x=>x.id.startsWith('sender/glass/')).map(x=>[x.id.split('/')[2],x.slot,x.size]),
+   [['health','shelf-left','medium'],['debug','shelf-right','medium']]);
+ // the center kind's own form is its corner fallback, never a lie: a stat put in the center spreads on the shelf instead
+ const stat=new Scheduler().select(candidates(state({sceneWidgets:{'sender/test/plain':'center'},external:[{id:'plain',source:'test',kind:'stat',value:'3',label:'Plain',expires_ms:now+100000}]}),now));
+ assert.equal(stat.find(x=>x.id==='sender/test/plain').slot,'shelf');
+});
 test('music in the center keeps a pinned shelf widget; the rest fold',()=>{
  const external=[{id:'headlines',source:'news',kind:'story',label:'NPR',headline:'A story',size:'large',expires_ms:now+100000},
    {id:'deploys',source:'ci',kind:'list',label:'Deploys',items:[{text:'api',value:'ok'}],expires_ms:now+100000}];

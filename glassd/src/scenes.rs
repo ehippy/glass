@@ -16,7 +16,8 @@ use crate::hub::Hub;
 pub struct Scene {
     pub brightness: f32,
     pub seconds: u64,
-    /// Widget ID -> corner. The shelf remains available for the video or urgent notes.
+    /// Widget ID -> place: a corner, a shelf half (`shelf-left`/`shelf-right`), the whole shelf
+    /// (`shelf`) or the `center`. A scene owns the places it names; urgent notes still outrank it.
     pub widgets: BTreeMap<String, String>,
 }
 
@@ -37,7 +38,28 @@ fn valid_id(id: &str) -> bool {
         && keys.iter().all(|s| crate::widgets::valid_key(s))
 }
 
-const CORNERS: [&str; 4] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+/// Every place a scene may own, in the words configure_widget's slots normalize to.
+pub const SLOTS: [&str; 8] = [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+    "shelf-left",
+    "shelf-right",
+    "shelf",
+    "center",
+];
+
+/// A place as she says it: full words, so the shelf never comes out as "shelf dash left".
+fn said_slot(slot: &str) -> String {
+    match slot {
+        "shelf-left" => "left shelf".into(),
+        "shelf-right" => "right shelf".into(),
+        "shelf" => "whole shelf".into(),
+        "center" => "center".into(),
+        other => other.replace('-', " "),
+    }
+}
 
 impl Scene {
     /// A new scene before anything is placed: full brightness for three minutes.
@@ -45,36 +67,45 @@ impl Scene {
         Scene { brightness: 1.0, seconds: 180, widgets: BTreeMap::new() }
     }
 
-    /// Put `id` in `corner`, moving out whatever was there and taking it from any other corner;
-    /// an empty `id` clears the corner.
-    pub fn place(&mut self, corner: &str, id: &str) -> Result<(), String> {
-        if !CORNERS.contains(&corner) {
-            return Err(format!("{corner} isn't a corner: use top-left, top-right, bottom-left or bottom-right."));
+    /// Put `id` in `slot`, moving out whatever was there and taking `id` from any other place.
+    /// The whole shelf evicts the halves and a half evicts the whole shelf, since they are the
+    /// same wood. An empty `id` clears the slot.
+    pub fn place(&mut self, slot: &str, id: &str) -> Result<(), String> {
+        if !SLOTS.contains(&slot) {
+            return Err(format!("{slot} isn't a place: use a corner, shelf-left, shelf-right, shelf or center."));
         }
-        self.widgets.retain(|w, c| c != corner && w != id);
+        self.widgets.retain(|widget, at| {
+            widget != id
+                && at != slot
+                && match slot {
+                    "shelf" => !at.starts_with("shelf"),
+                    "shelf-left" | "shelf-right" => at != "shelf",
+                    _ => true,
+                }
+        });
         if !id.is_empty() {
-            self.widgets.insert(id.into(), corner.into());
+            self.widgets.insert(id.into(), slot.into());
         }
         Ok(())
     }
 
     /// One line for her to say: what goes where, how bright, how long.
     pub fn describe(&self) -> String {
-        let placed: Vec<String> = CORNERS
+        let placed: Vec<String> = SLOTS
             .iter()
-            .filter_map(|c| {
-                let (id, _) = self.widgets.iter().find(|(_, s)| s.as_str() == *c)?;
-                Some(format!("{} {}", id.strip_prefix("local/").unwrap_or(id), c.replace('-', " ")))
+            .filter_map(|slot| {
+                let (id, _) = self.widgets.iter().find(|(_, at)| *at == *slot)?;
+                Some(format!("{} {}", id.strip_prefix("local/").unwrap_or(id), said_slot(slot)))
             })
             .collect();
-        let placed = if placed.is_empty() { "no corner widgets".into() } else { placed.join(", ") };
+        let placed = if placed.is_empty() { "no placed widgets".into() } else { placed.join(", ") };
         format!("{placed}; {}% brightness for {} s", (self.brightness * 100.0).round(), self.seconds)
     }
 }
 
-/// The widgets in the corners of the mirror's fresh, visible report (the kiosk if there is one),
-/// as the phone's "copy current corners" reads them.
-pub fn corners(status: &serde_json::Value) -> Result<BTreeMap<String, String>, String> {
+/// The widgets placed on the mirror's fresh, visible report (the kiosk if there is one) --
+/// corners, shelf and center -- as the phone's "copy current layout" reads them.
+pub fn placed(status: &serde_json::Value) -> Result<BTreeMap<String, String>, String> {
     if status["probe_confirmed"] != true {
         return Err("The mirror hasn't reported its layout just now.".into());
     }
@@ -90,13 +121,13 @@ pub fn corners(status: &serde_json::Value) -> Result<BTreeMap<String, String>, S
         None => return Err("No single visible mirror layout to copy.".into()),
     };
     if matches!(report["scene"].as_str(), Some("off" | "widgets" | "widget_catalog" | "widget_layout")) {
-        return Err("The corners aren't showing right now.".into());
+        return Err("Nothing is placed to copy from that view.".into());
     }
     Ok(report["widgets"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|w| w["preview"] != true && CORNERS.contains(&w["slot"].as_str().unwrap_or_default()))
+        .filter(|w| w["preview"] != true && SLOTS.contains(&w["slot"].as_str().unwrap_or_default()))
         .filter_map(|w| Some((w["id"].as_str()?.to_string(), w["slot"].as_str()?.to_string())))
         .collect())
 }
@@ -109,11 +140,14 @@ impl Scene {
         let mut used = BTreeSet::new();
         for (widget, slot) in &self.widgets {
             if !valid_id(widget)
-                || !matches!(slot.as_str(), "top-left" | "top-right" | "bottom-left" | "bottom-right")
-                || !used.insert(slot)
+                || !SLOTS.contains(&slot.as_str())
+                || !used.insert(slot.as_str())
             {
-                return Err("Each widget needs a valid ID and its own corner.".into());
+                return Err("Each widget needs a valid ID and its own place: a corner, a shelf half, the whole shelf or the center.".into());
             }
+        }
+        if used.contains("shelf") && used.iter().any(|slot| slot.starts_with("shelf-")) {
+            return Err("The whole shelf and the shelf halves can't share a scene.".into());
         }
         Ok(())
     }
@@ -287,11 +321,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn placing_moves_widgets_between_corners_and_copying_reads_the_kiosk() {
+    fn placing_moves_widgets_between_places_and_copying_reads_the_kiosk() {
         let mut scene = Scene::blank();
         scene.place("top-left", "sender/glass/health").unwrap();
         scene.place("top-right", "local/weather").unwrap();
-        // the same widget elsewhere moves; a taken corner gives up its widget; an empty ID clears
+        // the same widget elsewhere moves; a taken place gives up its widget; an empty ID clears
         scene.place("bottom-left", "sender/glass/health").unwrap();
         scene.place("top-right", "local/agenda").unwrap();
         assert_eq!(
@@ -302,16 +336,31 @@ mod tests {
             ])
         );
         scene.place("top-right", "").unwrap();
-        assert!(scene.place("shelf", "local/notes").is_err());
-        assert_eq!(scene.describe(), "sender/glass/health bottom left; 100% brightness for 180 s");
+        assert!(scene.place("middle", "local/notes").is_err());
+        assert_eq!(
+            scene.describe(),
+            "sender/glass/health bottom left; 100% brightness for 180 s"
+        );
+
+        // the shelf and the center are places too; the whole shelf evicts the halves (issue #101)
+        scene.place("center", "sender/glass/debug").unwrap();
+        scene.place("shelf-left", "local/notes").unwrap();
+        scene.place("shelf-right", "sender/news/headlines").unwrap();
+        assert_eq!(scene.describe(), "sender/glass/health bottom left, notes left shelf, sender/news/headlines right shelf, sender/glass/debug center; 100% brightness for 180 s");
+        scene.place("shelf", "local/forecast").unwrap();
+        assert_eq!(scene.widgets.len(), 3);
+        assert_eq!(scene.widgets["local/forecast"], "shelf");
+        scene.place("shelf-left", "local/notes").unwrap();
+        assert!(!scene.widgets.values().any(|at| at == "shelf"));
+        assert_eq!(scene.widgets["local/notes"], "shelf-left");
 
         let report = |kiosk: bool, scene: &str| {
             json!({"fresh":true,"report":{"kiosk":kiosk,"visible":true,"scene":scene,
             "widgets":[{"id":"sender/glass/health","slot":"top-left"},{"id":"local/weather","slot":"bottom-left"},
-                       {"id":"sender/news/headlines","slot":"shelf"},{"id":"local/notes","slot":"top-right","preview":true}]}})
+                       {"id":"sender/news/headlines","slot":"shelf"},{"id":"sender/glass/debug","slot":"center"},{"id":"local/notes","slot":"top-right","preview":true}]}})
         };
         let status = |displays: Vec<serde_json::Value>| json!({"probe_confirmed":true,"displays":displays});
-        let found = corners(&status(vec![
+        let found = placed(&status(vec![
             json!({"fresh":true,"report":{"kiosk":false,"visible":true,"scene":"ambient","widgets":[]}}),
             report(true, "now_playing"),
         ]))
@@ -320,11 +369,48 @@ mod tests {
             found,
             BTreeMap::from([
                 ("sender/glass/health".into(), "top-left".into()),
-                ("local/weather".into(), "bottom-left".into())
+                ("local/weather".into(), "bottom-left".into()),
+                ("sender/news/headlines".into(), "shelf".into()),
+                ("sender/glass/debug".into(), "center".into())
             ])
         );
-        assert!(corners(&status(vec![report(true, "widgets")])).is_err());
-        assert!(corners(&json!({"probe_confirmed":false,"displays":[]})).is_err());
+        assert!(placed(&status(vec![report(true, "widgets")])).is_err());
+        assert!(placed(&json!({"probe_confirmed":false,"displays":[]})).is_err());
+    }
+
+    #[test]
+    fn validation_rejects_double_booked_places_and_shelf_mixing() {
+        let good = Scene {
+            brightness: 0.5,
+            seconds: 300,
+            widgets: BTreeMap::from([
+                ("local/weather".to_string(), "bottom-left".to_string()),
+                ("sender/glass/health".to_string(), "shelf".to_string()),
+                ("sender/glass/debug".to_string(), "center".to_string()),
+            ]),
+        };
+        good.validate().unwrap();
+        let halves = Scene {
+            widgets: BTreeMap::from([
+                ("local/weather".to_string(), "shelf".to_string()),
+                ("local/notes".to_string(), "shelf-left".to_string()),
+            ]),
+            ..good.clone()
+        };
+        assert!(halves.validate().is_err());
+        let shared = Scene {
+            widgets: BTreeMap::from([
+                ("local/weather".to_string(), "center".to_string()),
+                ("local/notes".to_string(), "center".to_string()),
+            ]),
+            ..good.clone()
+        };
+        assert!(shared.validate().is_err());
+        let unknown = Scene {
+            widgets: BTreeMap::from([("local/weather".to_string(), "middle".to_string())]),
+            ..good.clone()
+        };
+        assert!(unknown.validate().is_err());
     }
 
     #[test]

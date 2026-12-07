@@ -99,6 +99,14 @@
     const d = new Date(ms), h = d.getHours() % 12 || 12;
     return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
   }
+  // when an agenda event is on: today is just a time; later days carry the day's name
+  // (glassd numbers each event by days from today; payloads without the number read as today)
+  function agendaWhen(e, now){
+    const day = e.day || 0;
+    if (!day) return e.all_day ? 'All day' : e.start_ms <= now ? 'Now' : clockTime(e.start_ms);
+    const name = day === 1 ? 'Tomorrow' : (e.weekday || 'Later');
+    return e.all_day ? name : `${name} ${clockTime(e.start_ms)}`;
+  }
   function candidates(s, now){
     const out = [];
     const preset = s.sceneWidgets || null;
@@ -174,16 +182,17 @@
       const now = Number.isFinite(s.sky.temp) ? {temp:Math.round(s.sky.temp), label:s.sky.label || '', icon:s.sky.icon} : null;
       add('local/forecast', 'forecast', 'ambient', 'top-right', {label:'7-Day', daily:skyWeek.length > 0, sky:s.sky.label || '', now, hours:(skyWeek.length ? skyWeek : [...nowCol, ...skyHours]).slice(0, 7)});
     }
-    // what's left of today's calendar
+    // the calendar ahead: what's left of today, then the days glassd reaches into
     const events = (s.agenda || []).filter(e => (e.end_ms || e.start_ms) > now).sort((a,b) => a.start_ms - b.start_ms);
     if (events.length && preset && Object.hasOwn(preset,'local/agenda')){
       const event = events.find(e => !e.all_day && e.start_ms >= now) || events.find(e => !e.all_day) || events[0];
-      const time = event.all_day ? 'All day' : event.start_ms <= now ? 'Now' : clockTime(event.start_ms);
-      add('local/agenda','message','ambient','bottom-right',{headline:event.title,caption:time,source:'',state:'idle'});
+      add('local/agenda','message','ambient','bottom-right',{headline:event.title,caption:agendaWhen(event,now),source:'',state:'idle'});
     } else if (events.length){
       const soon = events[0].start_ms - now <= 15 * 60000 && events[0].start_ms > now;
-      add('local/agenda', 'list', soon ? 'activity' : 'ambient', 'bottom-right', {label:'Today',
-        items:events.slice(0, 5).map(e => ({text:e.title, value:e.all_day ? 'All day' : e.start_ms <= now ? 'Now' : clockTime(e.start_ms)}))});
+      // once it reaches past today the list isn't "Today" anymore, and it has room for more rows
+      const ahead = events.some(e => e.day > 0);
+      add('local/agenda', 'list', soon ? 'activity' : 'ambient', 'bottom-right', {label:ahead ? 'Up next' : 'Today',
+        items:events.slice(0, 8).map(e => ({text:e.title, value:agendaWhen(e,now)}))});
     }
     // the network, only while something's wrong (glassd net.rs): offline can't be hidden
     const net = s.network || [];

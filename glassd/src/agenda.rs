@@ -1,7 +1,8 @@
-//! Today's calendar, for the agenda widget: calendar links (ICS: Google Calendar's "secret
+//! The days ahead, for the agenda widget: calendar links (ICS: Google Calendar's "secret
 //! address in iCal format", iCloud, Outlook, Fastmail...) fetched together every few minutes,
-//! merged, and today's events sent to the page as
-//! {"t":"agenda","events":[{title, start_ms, end_ms, all_day, calendar}]}.
+//! merged, and the events from today through `[agenda] days` days ahead sent to the page as
+//! {"t":"agenda","events":[{title, start_ms, end_ms, all_day, calendar, day, weekday?}]}, `day`
+//! being how many calendar days from today the event starts on.
 //!
 //! The links are secrets (anyone with one can read that calendar), so they live in their own
 //! private, git-ignored file (`[agenda] url_file`), not in glassd.toml: one per line, `#` for
@@ -101,12 +102,23 @@ pub async fn run(cfg: config::Agenda, hub: Hub) {
             }
         }
         if !list.is_empty() {
-            let (from, to) = today(home);
+            let (from, to, today) = horizon(home, cfg.days);
             let events = merge(list.iter().filter_map(|c| loaded.get(&c.url).map(|ics| (c, ics))), home, from, to);
-            tracing::debug!("agenda: {} event(s) today", events.len());
-            hub.send(json!({"t": "agenda", "events": events.iter().map(|e| json!({
-                "title": e.title, "start_ms": e.start_ms, "end_ms": e.end_ms, "all_day": e.all_day, "calendar": e.calendar,
-            })).collect::<Vec<_>>()}));
+            tracing::debug!("agenda: {} event(s) ahead", events.len());
+            hub.send(json!({"t": "agenda", "events": events.iter().map(|e| {
+                // `day` is which calendar day ahead it starts on, so the page can label it
+                // without knowing the household's zone; only the far days need a weekday name
+                let starts = date_of(home, e.start_ms);
+                let mut ev = json!({
+                    "title": e.title, "start_ms": e.start_ms, "end_ms": e.end_ms, "all_day": e.all_day, "calendar": e.calendar,
+                });
+                let day = starts.signed_duration_since(today).num_days().max(0);
+                ev["day"] = json!(day);
+                if day > 1 {
+                    ev["weekday"] = json!(starts.format("%a").to_string());
+                }
+                ev
+            }).collect::<Vec<_>>()}));
         } else if turned_off {
             // the last calendar was removed: clear the widget once
             hub.send(json!({"t": "agenda", "events": []}));
@@ -116,7 +128,8 @@ pub async fn run(cfg: config::Agenda, hub: Hub) {
     }
 }
 
-/// Today's events across calendars, in order, each once (an invite on two calendars shows once).
+/// The window's events across calendars, in day order (each day's all-day events first, then by
+/// start), each once (an invite on two calendars shows once).
 pub fn merge<'a>(
     calendars: impl Iterator<Item = (&'a Calendar, &'a String)>,
     home: Tz,
@@ -132,7 +145,9 @@ pub fn merge<'a>(
             }
         }
     }
-    out.sort_by_key(|e| (!e.all_day, e.start_ms));
+    // by day first, so tomorrow's holiday never outranks today's meetings the way all-day-first
+    // alone did when the window was only today
+    out.sort_by_key(|e| (date_of(home, e.start_ms), !e.all_day, e.start_ms));
     out.truncate(20);
     out
 }
@@ -141,13 +156,25 @@ async fn fetch(client: &reqwest::Client, url: &str) -> anyhow::Result<String> {
     Ok(client.get(url).timeout(Duration::from_secs(15)).send().await?.error_for_status()?.text().await?)
 }
 
-/// Midnight to midnight in the household's zone: the day as whoever reads the widget experiences
-/// it, not as whatever zone the machine happens to be set to. Left in that zone rather than turned
-/// into UTC, so the window carries where its dates and times mean what they mean.
-fn today(home: Tz) -> (DateTime<Tz>, DateTime<Tz>) {
+/// The household's today through `days` days ahead: midnight to midnight in the household's
+/// zone, the days as whoever reads the widget experiences them, not as whatever zone the machine
+/// happens to be set to. Left in that zone rather than turned into UTC, so the window carries
+/// where its dates and times mean what they mean. Also gives today's date, for counting which
+/// day ahead an event starts on.
+fn horizon(home: Tz, days: u32) -> (DateTime<Tz>, DateTime<Tz>, chrono::NaiveDate) {
     let day = Utc::now().with_timezone(&home).date_naive();
-    // the next calendar day, so a 23- or 25-hour day of the zone's own is still one day
-    (midnight(home, day), midnight(home, day.succ_opt().expect("a tomorrow")))
+    let days = days.clamp(1, 14);
+    // each end lands on a calendar midnight, so a 23- or 25-hour day of the zone's own is still one day
+    let to = (1..=days).fold(midnight(home, day), |_, d| midnight(home, day + chrono::Duration::days(d as i64)));
+    (midnight(home, day), to, day)
+}
+
+/// Which calendar day (in the household's zone) a start timestamp falls on. An unreadable
+/// timestamp reads as today rather than taking the agenda down.
+fn date_of(home: Tz, ms: i64) -> chrono::NaiveDate {
+    DateTime::from_timestamp_millis(ms)
+        .map(|at| at.with_timezone(&home).date_naive())
+        .unwrap_or_else(|| Utc::now().with_timezone(&home).date_naive())
 }
 
 /// When a zone's day starts: midnight, or the first hour after it where a zone whose DST change
@@ -576,7 +603,7 @@ END:VCALENDAR\r
         home_zone("America/Denver")
     }
 
-    /// The window production asks with comes from `today()`, which runs in UTC. Asked that way, a
+    /// The window production asks with comes from `horizon()`, which runs in UTC. Asked that way, a
     /// zoneless date must still mean midnight at home, not midnight in UTC.
     #[test]
     fn a_window_in_utc_still_reads_its_zoneless_events_at_home() {
@@ -696,8 +723,8 @@ END:VCALENDAR\r\n";
         assert_eq!(midnight(house(), dst).with_timezone(&Tz::America__Denver).format("%H:%M").to_string(), "00:00");
         // a name the tz database doesn't have doesn't take the agenda down: the house's own zone does
         assert_eq!(home_zone("Springfield"), Tz::America__New_York);
-        // whatever the machine's zone, the day she shows runs midnight to midnight in that one
-        let (from, to) = today(home_zone("Asia/Tokyo"));
+        // whatever the machine's zone, the first day she shows runs midnight to midnight in that one
+        let (from, to, _) = horizon(home_zone("Asia/Tokyo"), 1);
         assert!(to > from, "the day runs forwards");
         assert_eq!(from.with_timezone(&Tz::Asia__Tokyo).format("%H:%M").to_string(), "00:00");
         assert_eq!(
@@ -730,6 +757,36 @@ END:VCALENDAR\r\n";
         assert_eq!(merged.iter().find(|e| e.title == "Day off").unwrap().calendar, "Work");
         assert_eq!(titles[0], "Day off", "all-day first");
         assert!(merged.windows(2).all(|w| w[0].all_day || !w[1].all_day && w[0].start_ms <= w[1].start_ms));
+    }
+
+    /// The widget reaches past today when the household asks it to: the window runs from this
+    /// midnight to the midnight after the last day in, counting the household's calendar days.
+    #[test]
+    fn the_horizon_reaches_the_days_ahead_the_household_asks_for() {
+        let (from, to, today) = horizon(house(), 3);
+        assert_eq!(from.date_naive(), today, "it starts at today's midnight");
+        assert_eq!(to.date_naive(), today + chrono::Duration::days(3), "and ends at midnight after the last day in");
+        let hours = (to - from).num_hours();
+        assert!((71..=73).contains(&hours), "three days, however the zone's DST days run");
+        // a silly config can't shrink the widget below today or balloon it past a board
+        let (_, to, _) = horizon(house(), 0);
+        assert_eq!(to.date_naive(), from.date_naive() + chrono::Duration::days(1), "zero still means today");
+        let (from, to, _) = horizon(house(), 99);
+        assert_eq!(to.date_naive(), from.date_naive() + chrono::Duration::days(14), "and 99 clamps to fourteen");
+    }
+
+    /// With a window that spans days, order is day-first: tomorrow's all-day holiday must wait
+    /// behind today's meetings, where all-day-first alone would have put it at the top.
+    #[test]
+    fn tomorrow_s_holiday_waits_behind_today_s_meetings() {
+        let cal = Calendar { name: "Home".into(), url: "https://x/basic.ics".into() };
+        let ics = ICS.to_string();
+        let merged = merge([(&cal, &ics)].into_iter(), house(), day(21).0, day(22).1);
+        let titles: Vec<&str> = merged.iter().map(|e| e.title.as_str()).collect();
+        assert_eq!(titles[0], "Standup", "today's standup leads tomorrow's Day off");
+        assert!(titles.contains(&"Day off"), "tomorrow's holiday is on the list");
+        let at = |t: &str| titles.iter().position(|x| *x == t).unwrap();
+        assert!(at("Standup") < at("Day off"), "and it reads after it, not before");
     }
 
     #[test]

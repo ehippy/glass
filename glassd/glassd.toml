@@ -129,12 +129,15 @@ tokens_file = "tokens.toml"         # per-agent tokens; restart glassd after cha
 trust_localhost = true              # requests from this machine act as the owner
 
 [agenda]
-# Today's events as a widget. Put your calendars' ICS links (Google Calendar: Settings, the
+# The days ahead, as a widget. Put your calendars' ICS links (Google Calendar: Settings, the
 # calendar, "Secret address in iCal format"; or iCloud, Outlook, Fastmail...) in this file, one
 # per line, optionally named ("Work = https://..."), # for comments. They're secrets, so the
 # file stays out of git. Edits take effect on the next refresh; no restart needed.
 url_file = "calendar.url"
 refresh_minutes = 10
+# How many calendar days the widget reaches, today included: 2 shows tomorrow too, once today
+# runs out (1..=14).
+days = 2
 # What a calendar's zoneless date or time means (an all-day holiday, Outlook's "Mountain Standard
 # Time") and where today starts. Named the way the tz database names it; a machine set to UTC or
 # to another zone doesn't move your events.

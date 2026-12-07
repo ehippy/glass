@@ -150,7 +150,7 @@
     // (the weather scene is the forecast, full size)
     if (hours.length && s.scene !== 'weather' && s.scene !== 'weather_week'){
       const nowCol = Number.isFinite(s.sky.temp) ? [{label:'Now', temp:s.sky.temp, icon:s.sky.icon}] : [];
-      add('local/forecast', 'forecast', 'ambient', 'top-right', {label:'Forecast', sky:s.sky.label || '', hours:[...nowCol, ...hours].slice(0, 6)});
+      add('local/forecast', 'forecast', 'ambient', 'top-right', {label:'7-Day', sky:s.sky.label || '', hours:[...nowCol, ...hours].slice(0, 6)});
     }
     // what's left of today's calendar
     const events = (s.agenda || []).filter(e => (e.end_ms || e.start_ms) > now).sort((a,b) => a.start_ms - b.start_ms);
@@ -230,7 +230,7 @@
       'local/timer': 'See how much time is left without asking.',
       'local/weather': 'Check the conditions before heading out.',
       'local/notes': 'Keep reminders and messages in sight.',
-      'local/forecast': 'See how the weather will change today.',
+      'local/forecast': 'See the week ahead at a glance.',
       'local/agenda': 'See what’s coming up on your calendar.',
       'local/network': 'Spot connection problems as they happen.',
       'template/stat': 'Keep a number or short status in view.',
@@ -264,9 +264,9 @@
     const hour = s.sky && s.sky.hours && s.sky.hours[0], event = (s.agenda || []).find(e => (e.end_ms || e.start_ms) > now);
     return [
       card('local/timer','Timer',timer ? countdownText(timer.ends_ms,now) : '05:00',timer ? timer.label : 'Appears when you set a timer','Set a timer for 5 minutes',!timer),
-      card('local/weather','Weather',s.weather ? `${s.weather.temp}°` : '72°',s.weather ? s.weather.label : 'Forecast at a glance','Show the weather',!s.weather),
+      card('local/weather','Today\'s Weather',s.weather ? `${s.weather.temp}°` : '72°',s.weather ? s.weather.label : 'Conditions right now','Show today\'s weather',!s.weather),
       card('local/notes','Notes',note ? note.title : 'A note for later',note ? note.body || note.from : 'Messages from you and your agents','Leave a note that…',!note),
-      card('local/forecast','Forecast',hour ? `${hour.temp}°` : '58°','The next 12 hours, while resting','Show the forecast',!hour),
+      card('local/forecast','7-Day Forecast',hour ? `${hour.temp}°` : '58°','The week ahead, full screen','Show the seven day forecast',!hour),
       card('local/agenda','Agenda',event ? event.title : 'Standup','Today, from your calendar link','Show my agenda',!event),
       card('local/network','Network',(s.network || [])[0]?.title || 'Offline','Appears only when the network has a problem','Is the network okay?',!(s.network || []).length),
       ...s.external.filter(w=>!(w.source === 'axon' && w.id === 'activity') && w.expires_ms>now && EXTERNAL_KINDS.includes(w.kind)).map(w=>card(`sender/${w.source}/${w.id}`,w.label || w.title,externalPreview(w,now),w.source,`Hide ${w.label || w.title}`,false,senderDescriptions[`${w.source}/${w.id}`] || kindDescriptions[w.kind])),

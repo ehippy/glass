@@ -332,7 +332,7 @@ fn core_specs() -> Value {
             },"required":["mode"]}
         }},
         {"type":"function","function":{
-            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today), local/forecast (the multi-day board), local/notes. Not for pinning or sizing on the resting screen: that's configure_widget.",
+            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today's weather), local/forecast (the seven-day forecast), local/notes. Not for pinning or sizing on the resting screen: that's configure_widget.",
             "parameters":{"type":"object","properties":{"target":{"type":"string"}},"required":["target"]}
         }},
         {"type":"function","function":{
@@ -2293,6 +2293,30 @@ mod tests {
         }
         for said in ["hide the debug widget", "stop showing what you're doing"] {
             assert_eq!(action(said), "hide", "{said:?}");
+        }
+    }
+
+    #[test]
+    fn pinning_either_weather_widget_never_hops_the_model() {
+        let rules: Rules = toml::from_str(include_str!("../rules.toml")).unwrap();
+        for (said, target) in [
+            ("pin today's weather", "local/weather"),
+            ("show today's weather", "local/weather"),
+            ("pin the forecast", "local/forecast"),
+            ("pin the seven day forecast", "local/forecast"),
+            ("show the forecast widget", "local/forecast"),
+        ] {
+            let rule = match_rule(&rules.rules, &w(said)).unwrap_or_else(|| panic!("{said:?} matched no rule"));
+            assert_eq!(rule.tool.as_deref(), Some("configure_widget"), "{said:?}");
+            assert_eq!(rule.args.as_ref().and_then(|a| a["target"].as_str()), Some(target), "{said:?}");
+        }
+        // and pinning still never lands on the question rule (#12's lesson, seven-day forms)
+        for said in ["close the seven day forecast", "hide the seven day forecast", "dismiss the seven day forecast"] {
+            assert_ne!(
+                match_rule(&rules.rules, &w(said)).and_then(|r| r.tool.as_deref()),
+                Some("get_weather"),
+                "{said:?}"
+            );
         }
     }
 

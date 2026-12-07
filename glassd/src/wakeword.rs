@@ -143,7 +143,8 @@ pub struct Tap {
 
 const FLOOR: f32 = 0.2;
 const RING: usize = 16000 * 3;
-const MAX_CLIPS: usize = 400;
+const MAX_WAKES: usize = 400;
+const MAX_MISSES: usize = 400;
 
 impl Tap {
     pub fn new(dir: PathBuf, models: usize) -> Self {
@@ -175,11 +176,13 @@ impl Tap {
     }
 }
 
-/// One clip into `dir` as `<unix time>_<label>.wav` (16 kHz mono), unless it already holds the most.
+/// One clip into `dir` as `<unix time>_<label>.wav` (16 kHz mono), making room first by dropping the
+/// oldest. Wakes and misses have room of their own: wakes come several times as often, and the misses
+/// are what a better model or threshold is made from. (A full directory used to stop the saving for
+/// good, and did on 2026-12-04.)
 pub fn save_clip(dir: &Path, label: &str, pcm: &[i16]) {
-    if std::fs::read_dir(dir).map(|d| d.count()).unwrap_or(0) >= MAX_CLIPS {
-        return;
-    }
+    let (kind, most) = if label.ends_with("_wake") { ("_wake.wav", MAX_WAKES) } else { ("_miss.wav", MAX_MISSES) };
+    make_room(dir, kind, most);
     let _ = std::fs::create_dir_all(dir);
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let spec = hound::WavSpec {
@@ -193,6 +196,25 @@ pub fn save_clip(dir: &Path, label: &str, pcm: &[i16]) {
             let _ = w.write_sample(s);
         }
         let _ = w.finalize();
+    }
+}
+
+/// Deletes the oldest clips ending in `kind` until one more fits under `most`. Only files named the way
+/// save_clip names them, by their time: anything else kept in there is left alone.
+fn make_room(dir: &Path, kind: &str, most: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut clips: Vec<(u64, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let stamp = name.strip_suffix(kind)?.split('_').next()?.parse().ok()?;
+            Some((stamp, e.path()))
+        })
+        .collect();
+    clips.sort();
+    let extra = (clips.len() + 1).saturating_sub(most);
+    for (_, path) in clips.into_iter().take(extra) {
+        let _ = std::fs::remove_file(path);
     }
 }
 
@@ -237,6 +259,25 @@ mod tests {
         let scores = d.push(&vec![0i16; 16000 * 3]);
         assert!(!scores.is_empty());
         assert!(scores.iter().all(|(_, s)| *s < 0.1), "{scores:?}");
+    }
+
+    /// The oldest clip of a kind makes way for a new one; the other kind and other files stay.
+    #[test]
+    fn the_oldest_clip_makes_room() {
+        let dir = std::env::temp_dir().join(format!("glassd-wake-clips-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let files = ["99_albedo_0.90_wake.wav", "100_albedo_0.80_wake.wav", "101_albedo_0.70_wake.wav",
+            "5_albedo_0.30_miss.wav", "6_albedo_heard_miss.wav", "labels.json", "mine_wake.wav"];
+        for f in files {
+            std::fs::write(dir.join(f), "").unwrap();
+        }
+        make_room(&dir, "_wake.wav", 3);
+        let left: Vec<&str> = files.into_iter().filter(|f| dir.join(f).exists()).collect();
+        assert_eq!(left, files[1..], "only the oldest wake goes, by time and not by spelling");
+        make_room(&dir, "_miss.wav", 3);
+        assert!(dir.join(files[3]).exists(), "there was room for another miss");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn peak(d: &mut Detector, wav: &Path) -> f32 {

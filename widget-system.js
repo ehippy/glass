@@ -99,8 +99,12 @@
   function candidates(s, now){
     const out = [];
     const preset = s.sceneWidgets || null;
+    // A scene places like a household pin, and its slot carries the size: the center is the
+    // double-height place, a shelf half or the whole shelf fills the shelf, a corner stays small.
+    const presetSize = slot => slot === 'center' ? 'large' : slot === 'shelf' ? 'wide'
+      : SHELF.includes(slot) ? 'medium' : 'small';
     const prefs = preset ? {...s.preferences, ...Object.fromEntries(Object.entries(preset).map(([id,slot]) =>
-      [id,{pinned:true,slot,size:'small'}]))} : (s.preferences || {});
+      [id,{pinned:true,slot,size:presetSize(slot)}]))} : (s.preferences || {});
     const add = (id, kind, tier, preferred, data, extra = {}) => out.push({
       id, kind, tier, preferred, data, priority: 0, pinned: false, size:DEFAULT_SIZE[kind] || 'small', ...extra,
     });

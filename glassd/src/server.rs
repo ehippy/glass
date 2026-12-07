@@ -366,7 +366,7 @@ async fn settings_get(caller: Caller, State(st): State<AppState>) -> Result<Json
     }
     Ok(Json(serde_json::json!({
         "quiet_hours":st.hub.quiet_hours.get(),"widgets":widgets,"preferences":st.widgets.preferences(),
-        "scenes":st.hub.scenes.list(),
+        "scenes":st.hub.scenes.list(),"scene_slots":crate::scenes::SLOTS,
         "holiday":crate::holiday::get().filter(|_| crate::plugin::registry().has("holiday")).map(|h| h.settings())
     })))
 }

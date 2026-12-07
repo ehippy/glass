@@ -471,10 +471,10 @@ impl Widgets {
     /// A widget's full id from how it's named ("forecast", "music", or "sender/hermes/week-dinners").
     pub fn resolve(&self, target: &str) -> Result<String, String> {
         Ok(match target {
-            "weather" | "today" | "today's weather" | "todays weather" | "local/weather" => "local/weather".to_string(),
+            "weather" | "today's weather" | "todays weather" | "local/weather" => "local/weather".to_string(),
             "timers" | "timer" | "local/timer" => "local/timer".to_string(),
             "notes" | "local/notes" => "local/notes".to_string(),
-            "forecast" | "week" | "this week" | "seven day forecast" | "seven-day forecast"
+            "forecast" | "the week" | "seven day forecast" | "seven-day forecast"
           | "7 day forecast" | "7-day forecast" | "local/forecast" => "local/forecast".to_string(),
             "agenda" | "calendar" | "local/agenda" => "local/agenda".to_string(),
             // the video playing in the page (video.rs); its place holds from one video to the next
@@ -1119,10 +1119,10 @@ mod tests {
     fn todays_weather_and_the_seven_day_forecast_answer_to_their_own_names() {
         // Patrick keeps these as two widgets (2026-12-06); the names must never collide
         let s = store();
-        for said in ["weather", "today", "today's weather", "todays weather"] {
+        for said in ["weather", "today's weather", "todays weather"] {
             assert_eq!(s.resolve(said).unwrap(), "local/weather", "{said:?}");
         }
-        for said in ["forecast", "week", "this week", "seven day forecast", "seven-day forecast", "7 day forecast"] {
+        for said in ["forecast", "the week", "seven day forecast", "seven-day forecast", "7 day forecast"] {
             assert_eq!(s.resolve(said).unwrap(), "local/forecast", "{said:?}");
         }
     }

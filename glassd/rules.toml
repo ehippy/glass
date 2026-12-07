@@ -155,9 +155,11 @@ tool = "configure_widget"
 args = { target = "local/weather", action = "show", slot = "bottom-left" }
 
 [[rule]]
-match = ["pin the weather", "pin weather", "pin my weather", "pin the weather widget", "show the weather widget", "show my weather widget", "place the weather widget", "add the weather widget", "pin today's weather", "pin todays weather", "show today's weather"]
+match = ["pin the weather", "pin weather", "pin my weather", "pin the weather widget", "show the weather widget", "show my weather widget", "place the weather widget", "add the weather widget", "pin today's weather", "pin todays weather"]
 tool = "configure_widget"
 args = { target = "local/weather", action = "show" }
+push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 
 [[rule]]
 match = ["unpin the weather", "unpin weather", "unpin my weather", "unpin the weather widget"]
@@ -166,12 +168,17 @@ args = { target = "local/weather", action = "unpin" }
 
 # The seven-day forecast is its own widget, and pinning it was a model hop while
 # weather had rules — the asymmetry that let the two near-synonyms drift onto
-# each other's paths. Pin verbs only: bare "five day forecast" stays a question
-# rule below, and #12's lesson holds (close/hide/dismiss never route to get_weather).
+# each other's paths. Pin and place verbs only (no "show": showing stays a question
+# or a full-screen widget, never a silent pin). Bare "five day forecast" stays the
+# question rule below, and #12's lesson holds (close/hide/dismiss never reach
+# get_weather). Guards (#23, #26): negations fall to the model, and a named place
+# or a second widget pushes the rule aside for the corner parser and the model.
 [[rule]]
-match = ["pin the forecast", "pin forecast", "pin my forecast", "pin the forecast widget", "pin the seven day forecast", "pin the seven-day forecast", "pin the seven day", "show the forecast widget", "add the forecast widget", "place the forecast widget"]
+match = ["pin the forecast", "pin forecast", "pin my forecast", "pin the forecast widget", "pin the seven day forecast", "pin the seven-day forecast", "pin the seven day", "add the forecast widget", "place the forecast widget"]
 tool = "configure_widget"
 args = { target = "local/forecast", action = "show" }
+push_after = ["and", "top", "bottom", "left", "right", "center", "middle", "to", "in", "at", "on", "up"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop"]
 
 # the debug widget (debugfeed.rs): what she heard, each tool call and result, and what she said,
 # live on the shelf. Off until asked for.

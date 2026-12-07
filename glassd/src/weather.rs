@@ -217,7 +217,8 @@ impl Report {
             .iter()
             .map(|h| json!({"label": h.label, "temp": h.temp.round(), "icon": describe(h.code, h.is_day).1}))
             .collect();
-        json!({"t": "sky", "icon": icon, "label": words, "wind": self.wind.round(), "wind_dir": self.wind_dir.round(), "is_day": self.is_day, "hours": hours,
+        json!({"t":"sky", "icon": icon, "label": words, "wind": self.wind.round(), "wind_dir": self.wind_dir.round(), "is_day": self.is_day, "hours": hours,
+               "week": self.week,
                "sunrise": self.today.sunrise, "sunset": self.today.sunset, "temp": self.temp.round()})
     }
 

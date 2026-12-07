@@ -360,7 +360,7 @@ fn core_specs() -> Value {
             "parameters":{"type":"object","properties":{}}
         }},
         {"type":"function","function":{
-            "name":"configure_widget", "description":"Use action show for ALL requests to show, pin, place, add, put or move a widget onscreen. This one operation unhides and persistently pins it. Optionally pass slot for the requested corner; omitting slot retains its saved position or automatic placement. Use hide to remove it; unpin restores automatic visibility without hiding; reset restores defaults; tier changes priority; size makes it small (a corner), medium (half the shelf), wide (the whole shelf) or large (the center): 'make the forecast big' is size wide, 'make it huge' or 'put it in the middle' is the center. The shelf and the center only show while the mirror rests. Only confirm saved state. Weather refreshes automatically while enabled. Use list_widgets for exact sender ids. While a saved scene is showing, a show with a corner slot or a hide of a scene widget edits that scene (it updates live and saves into the scene) instead of the household settings. The video (local/video) goes in a corner, on the shelf (whole-shelf) or in the center; the video tool's full_screen brings it back to full screen.",
+            "name":"configure_widget", "description":"Use action show for ALL requests to show, pin, place, add, put or move a widget onscreen. This one operation unhides and persistently pins it. Optionally pass slot for the requested corner; omitting slot retains its saved position or automatic placement. Use hide to remove it; unpin restores automatic visibility without hiding; reset restores defaults; tier changes priority; size makes it small (a corner), medium (half the shelf), wide (the whole shelf) or large (the center): 'make the forecast big' is size wide, 'make it huge' or 'put it in the middle' is the center. The shelf and the center only show while the mirror rests. Only confirm saved state. Weather refreshes automatically while enabled. Use list_widgets for exact sender ids. While a saved scene is showing, a show with a slot or a hide of a scene widget edits that scene (it updates live and saves into the scene) instead of the household settings. The video (local/video) goes in a corner, on the shelf (whole-shelf) or in the center; the video tool's full_screen brings it back to full screen.",
             "parameters":{"type":"object","properties":{
                 "target":{"type":"string","description":"local/weather, local/timer, local/notes, local/forecast, local/agenda, local/video (the video playing: a corner, the shelf or the center), sender/sonos/now (the music), or sender/<source>/<id>. Or just the name Patrick used (\"Hermes\", \"inside temperature\", \"dinners\"): it finds the one widget meant, or says which ones it could be. No need to list_widgets first."},
                 "action":{"type":"string","enum":["show","hide","unpin","reset","tier","size"]},
@@ -434,9 +434,9 @@ fn core_specs() -> Value {
             "parameters": {"type": "object", "properties": {}}
         }},
         {"type":"function","function":{
-            "name": "run_saved_scene", "description": "Saved scenes: named, temporary layouts that put chosen widgets in the corners at a set brightness for a set time, then restore the prior view; they never change the household's widget settings. Actions: run (the default) runs one now; stop ends a running scene early (with name, only that scene); list says which are saved and what is in each (use it before guessing a name); arm runs one on the next walk-up within two hours (\"show me Morning when I walk up\"); save creates or edits one. For save: corners maps corner to widget ID (an empty ID clears that corner) and changes only those corners of an existing scene; with no corners a new scene copies the widgets now in the mirror's corners (\"save this as Evening\"), and copy_screen true does the same for an existing one. brightness 0.08-1 and seconds 5-3600 are optional. Widget IDs come from list_widgets or get_screen. While a scene is showing, saving an edit to it re-shows the scene on the glass at once; no separate run is needed.",
+            "name": "run_saved_scene", "description": "Saved scenes: named, temporary layouts that place chosen widgets in the corners, on the shelf or in the center at a set brightness for a set time, then restore the prior view; they never change the household's widget settings. Actions: run (the default) runs one now; stop ends a running scene early (with name, only that scene); list says which are saved and what is in each (use it before guessing a name); arm runs one on the next walk-up within two hours (\"show me Morning when I walk up\"); save creates or edits one. For save: corners maps a place to widget ID — a corner, or shelf-left / shelf-right (a shelf half), shelf (the whole shelf, which no half may share), or center (an empty ID clears that place) — and changes only those places of an existing scene; with no corners a new scene copies the widgets now placed on the mirror — corners, shelf and center (\"save this as Evening\"), and copy_screen true does the same for an existing one. brightness 0.08-1 and seconds 5-3600 are optional. Widget IDs come from list_widgets or get_screen. While a scene is showing, saving an edit to it re-shows the scene on the glass at once; no separate run is needed.",
             "parameters":{"type":"object","properties":{"name":{"type":"string"},"action":{"type":"string","enum":["run","stop","list","arm","save"]},
-                "corners":{"type":"object","properties":{"top-left":{"type":"string"},"top-right":{"type":"string"},"bottom-left":{"type":"string"},"bottom-right":{"type":"string"}}},
+                "corners":{"type":"object","properties":{"top-left":{"type":"string"},"top-right":{"type":"string"},"bottom-left":{"type":"string"},"bottom-right":{"type":"string"},"shelf-left":{"type":"string"},"shelf-right":{"type":"string"},"shelf":{"type":"string"},"center":{"type":"string"}}},
                 "copy_screen":{"type":"boolean"},"brightness":{"type":"number"},"seconds":{"type":"integer"}}}
         }},
         {"type":"function","function":{
@@ -981,7 +981,7 @@ impl Tools {
                     args["slot"] = pick_side(side, target, saved.as_deref(), &shown).into();
                 }
                 let action = args["action"].as_str().unwrap_or_default();
-                // While a saved scene is showing, a corner edit is a scene edit: it lands in
+                // While a saved scene is showing, a placed edit is a scene edit: it lands in
                 // the scene and on the glass at once (issue #14), never in household prefs.
                 if let Some(name) = self.hub.scenes.running()
                     && let Some(mut scene) = self.hub.scenes.list().remove(&name)
@@ -1181,9 +1181,9 @@ impl Tools {
                         let mut scene = existing.unwrap_or_else(crate::scenes::Scene::blank);
                         let corners = args["corners"].as_object().filter(|c| !c.is_empty());
                         if args["copy_screen"] == true || (fresh && corners.is_none()) {
-                            match crate::scenes::corners(&self.hub.refresh_screen().await) {
+                            match crate::scenes::placed(&self.hub.refresh_screen().await) {
                                 Ok(found) if found.is_empty() => {
-                                    return "error: there's nothing in the mirror's corners to copy".into();
+                                    return "error: there's nothing placed on the mirror to copy".into();
                                 }
                                 Ok(found) => scene.widgets = found,
                                 Err(error) => return format!("error: {error}"),

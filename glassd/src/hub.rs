@@ -207,7 +207,7 @@ impl Hub {
         format!(
             "The display reports {scene}{}.{}",
             if widgets.is_empty() {
-                ", with no corner widgets".into()
+                ", with nothing placed".into()
             } else {
                 format!(", with {}", widgets.join(", "))
             },

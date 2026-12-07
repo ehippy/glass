@@ -20,7 +20,25 @@
   button:disabled{opacity:.52;cursor:wait}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .pair,.map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
-  .map label{border:1px dashed #465063;border-radius:8px;padding:9px}
+  .scene-heading{justify-content:space-between;margin-bottom:12px}
+  .scene-heading h2{margin:0}
+  .scene-list{display:grid;gap:8px;list-style:none;margin:0;padding:0}
+  .scene-list button{width:100%;text-align:left;background:#202733}
+  .scene-list button[aria-current="true"]{border-color:#a3ccfc;background:#28364a}
+  .scene-list strong,.scene-list small{display:block;overflow-wrap:anywhere}
+  .scene-list small{margin-top:4px;color:#c3cbd7}
+  #sceneForm{margin-top:16px;padding-top:16px;border-top:1px solid #333946}
+  .scene-fields{border:0;margin:0;padding:0;min-width:0}
+  .map{border:1px solid #465063;border-radius:18px;padding:10px;min-height:220px;
+    gap:32px 12px;align-content:space-between;background:linear-gradient(145deg,#252e3b,#101216 65%)}
+  .map label{min-width:0;margin:0}
+  .map label[data-slot="center"],.map label[data-slot="shelf"]{grid-column:1/-1}
+  .map label[data-slot="shelf-left"]{grid-column:1}
+  .map label[data-slot="shelf-right"]{grid-column:2}
+  .map[data-expanded="true"]{gap:14px 12px}
+  .map select{font-size:14px}
+  #sceneStatus{margin:12px 0 0;color:#afd4ae;overflow-wrap:anywhere}
+  #sceneStatus.error{color:#ffb4ac}
   #status{min-height:24px;margin:8px 0;color:#afd4ae;overflow-wrap:anywhere}
   #status.error{color:#ffb4ac}
 </style>
@@ -72,19 +90,31 @@
         </div>
       </form>
     </section>
-    <section>
-      <h2>Saved scenes</h2>
-      <form id="sceneForm">
-        <label>Load a scene<select id="scenes"></select></label>
-        <label>Scene name<input id="sceneName" required maxlength="40" autocomplete="off"></label>
-        <div class="pair">
-          <label>Brightness (%)<input id="brightness" type="number" min="8" max="100" value="35" required></label>
-          <label>Duration (seconds)<input id="seconds" type="number" min="5" max="3600" value="180" required></label>
-        </div>
-        <div class="map" id="sceneSlots"></div>
-        <p><button type="button" id="copyLayout">Use visible corner widgets</button></p>
-        <div class="row"><button class="primary" value="save">Save scene</button><button value="run">Run saved scene</button><button value="arm">Run on next walk-up</button></div>
+    <section aria-labelledby="sceneHeading">
+      <div class="row scene-heading">
+        <h2 id="sceneHeading">Scenes</h2>
+        <button type="button" id="newScene">New scene</button>
+      </div>
+      <p id="emptyScenes" hidden>No saved scenes yet.</p>
+      <ul class="scene-list" id="scenes" aria-label="Saved scenes"></ul>
+      <form id="sceneForm" hidden>
+        <fieldset class="scene-fields" id="sceneFields">
+          <legend id="sceneEditorTitle"></legend>
+          <label>Scene name<input id="sceneName" required maxlength="40" autocomplete="off"></label>
+          <div class="pair">
+            <label>Brightness (%)<input id="brightness" type="number" min="8" max="100" required></label>
+            <label>Duration (seconds)<input id="seconds" type="number" min="5" max="3600" required></label>
+          </div>
+          <div class="map" id="sceneSlots" role="group" aria-label="Mirror layout"></div>
+          <p><button type="button" id="copyLayout">Use visible widgets</button></p>
+          <div class="row">
+            <button class="primary">Save scene</button>
+            <button type="button" id="runScene">Run saved scene</button>
+            <button type="button" id="armScene">Run on next walk-up</button>
+          </div>
+        </fieldset>
       </form>
+      <p id="sceneStatus" role="status"></p>
     </section>
   </div>
 </main>
@@ -92,8 +122,15 @@
 'use strict';
 const byId = id => document.getElementById(id);
 const corners = ['top-left','top-right','bottom-left','bottom-right'];
-const title = slot => slot.replace('-', ' ').replace(/^./, c=>c.toUpperCase());
+const mirrorSlots = ['top-left','top-right','center','bottom-left','bottom-right','shelf','shelf-left','shelf-right'];
+const title = slot => ({shelf:'Whole shelf','shelf-left':'Left shelf','shelf-right':'Right shelf'})[slot]
+  || slot.replace('-', ' ').replace(/^./, c=>c.toUpperCase());
+let sceneSlots = corners;
+const isShelfHalf = slot => slot === 'shelf-left' || slot === 'shelf-right';
+const overlaps = (a,b) => a === b || (a === 'shelf' && isShelfHalf(b)) || (b === 'shelf' && isShelfHalf(a));
 let token = '', settings = null;
+let selectedScene = '', originalDraft = '', sceneBusy = false;
+const sceneWidgetLabels = new Map();
 
 function status(message, error=false){
   const target = byId('status');
@@ -117,17 +154,94 @@ function renderWidget(){
   byId('slot').value= pref.slot || '';
   byId('size').value= pref.size || '';
 }
-function renderScene(inventory, name){
-  const scene = settings.scenes[name];
-  byId('sceneName').value=name;
-  byId('brightness').value=scene ? Math.round(scene.brightness*100) : 35;
-  byId('seconds').value=scene?.seconds || 180;
-  const location = new Map(Object.entries(scene?.widgets || {}).map(([id,slot])=>[slot,id]));
-  for (const slot of corners){
+function renderSceneList(){
+  const entries = Object.entries(settings.scenes);
+  byId('emptyScenes').hidden = entries.length > 0;
+  byId('scenes').replaceChildren(...entries.map(([name, scene]) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.disabled = sceneBusy;
+    if (name === selectedScene) button.setAttribute('aria-current','true');
+    const heading = document.createElement('strong');
+    heading.textContent = name;
+    const details = document.createElement('small');
+    const placements = Object.entries(scene.widgets).sort((a,b) => mirrorSlots.indexOf(a[1])-mirrorSlots.indexOf(b[1]));
+    const layout = placements.map(([id,slot]) => `${title(slot)}: ${sceneWidgetLabels.get(id) || id}`).join(' · ');
+    details.textContent = `${Math.round(scene.brightness*100)}% brightness · ${scene.seconds}s · ${layout || 'Empty layout'}`;
+    button.append(heading,details);
+    button.onclick = () => openScene(name);
+    item.append(button);
+    return item;
+  }));
+}
+function readDraft(){
+  const widgets = Object.create(null);
+  for (const slot of sceneSlots){
+    const id = byId('scene-'+slot).value;
+    if (id) widgets[id] = slot;
+  }
+  return {
+    name: byId('sceneName').value,
+    brightness: Number(byId('brightness').value)/100,
+    seconds: Number(byId('seconds').value),
+    widgets
+  };
+}
+function sceneStatus(message='', error=false){
+  byId('sceneStatus').textContent = message;
+  byId('sceneStatus').classList.toggle('error',error);
+}
+function openScene(name, force=false){
+  if (!force && !byId('sceneForm').hidden && JSON.stringify(readDraft()) !== originalDraft &&
+      !window.confirm('Discard unsaved scene changes?')) return;
+  selectedScene = name;
+  const scene = Object.hasOwn(settings.scenes,name) ? settings.scenes[name] : null;
+  byId('sceneForm').hidden = false;
+  byId('sceneEditorTitle').textContent = scene ? 'Edit '+name : 'Create a scene';
+  byId('sceneName').value = name;
+  byId('sceneName').readOnly = Boolean(scene);
+  byId('brightness').value = scene ? Math.round(scene.brightness*100) : 35;
+  byId('seconds').value = scene?.seconds ?? 180;
+  setSceneLayout(scene?.widgets || {});
+  byId('runScene').hidden = !scene;
+  byId('armScene').hidden = !scene;
+  originalDraft = JSON.stringify(readDraft());
+  renderSceneList();
+  sceneStatus();
+  if (!force) byId(scene ? 'brightness' : 'sceneName').focus();
+}
+function setSceneLayout(widgets){
+  const location = new Map(Object.entries(widgets).map(([id,slot])=>[slot,id]));
+  const inventory = new Map(settings.widgets.map(({id,name})=>[id,name]));
+  for (const id of Object.keys(widgets)){
+    if (!inventory.has(id)) inventory.set(id,sceneWidgetLabels.get(id) || id);
+  }
+  const items = [...inventory].map(([id,name])=>({id,name}));
+  for (const slot of sceneSlots){
     const select = byId('scene-'+slot);
-    const id=location.get(slot);
-    options(select,id && !inventory.some(w=>w.id===id) ? [...inventory,{id,name:id}] : inventory,'Empty');
-    select.value=id || '';
+    options(select,items,'Empty');
+    select.value = location.get(slot) || '';
+  }
+}
+async function performScene(action){
+  if (sceneBusy) return;
+  sceneBusy = true;
+  byId('sceneFields').disabled = true;
+  byId('newScene').disabled = true;
+  byId('disconnect').disabled = true;
+  byId('connect').querySelector('button').disabled = true;
+  for (const button of byId('scenes').querySelectorAll('button')) button.disabled = true;
+  sceneStatus('Working…');
+  try { sceneStatus(await action()); }
+  catch(error){ sceneStatus(error.message,true); }
+  finally {
+    sceneBusy = false;
+    byId('sceneFields').disabled = false;
+    byId('newScene').disabled = false;
+    byId('disconnect').disabled = false;
+    byId('connect').querySelector('button').disabled = false;
+    for (const button of byId('scenes').querySelectorAll('button')) button.disabled = false;
   }
 }
 function renderHoliday(){
@@ -148,8 +262,15 @@ async function load(){
   renderHoliday();
   options(byId('widget'),settings.widgets);
   renderWidget();
-  options(byId('scenes'),Object.keys(settings.scenes).map(id=>({id,name:id})),'New scene');
-  renderScene(settings.widgets,byId('scenes').value);
+  selectedScene = '';
+  const supported = settings.scene_slots ?? corners;
+  sceneSlots = mirrorSlots.filter(slot=>supported.includes(slot));
+  renderSceneSlots();
+  sceneWidgetLabels.clear();
+  for (const widget of settings.widgets) sceneWidgetLabels.set(widget.id,widget.name);
+  byId('sceneForm').hidden = true;
+  sceneStatus();
+  renderSceneList();
   byId('controls').hidden=false;
   byId('disconnect').hidden=false;
 }
@@ -159,13 +280,27 @@ async function perform(message, action){
 }
 
 options(byId('slot'),corners.map(id=>({id,name:title(id)})),'Use current corner');
-for (const slot of corners){
-  const label=document.createElement('label');
-  label.append(title(slot));
-  const select=document.createElement('select');
-  select.id='scene-'+slot;
-  label.append(select);
-  byId('sceneSlots').append(label);
+function renderSceneSlots(){
+  const map = byId('sceneSlots');
+  map.dataset.expanded = sceneSlots.includes('center');
+  map.replaceChildren();
+  for (const slot of sceneSlots){
+    const label = document.createElement('label');
+    label.dataset.slot = slot;
+    label.append(title(slot));
+    const select = document.createElement('select');
+    select.id = 'scene-'+slot;
+    select.onchange = () => {
+      if (!select.value) return;
+      for (const other of sceneSlots){
+        if (other === slot) continue;
+        const previous = byId('scene-'+other);
+        if (previous.value === select.value || overlaps(slot,other)) previous.value = '';
+      }
+    };
+    label.append(select);
+    map.append(label);
+  }
 }
 byId('connect').onsubmit = event => {
   event.preventDefault();
@@ -211,47 +346,52 @@ byId('widgetForm').onsubmit = event => {
     renderWidget();
   });
 };
-byId('scenes').onchange=()=>renderScene(settings.widgets,byId('scenes').value);
-byId('copyLayout').onclick=()=>perform('Current corners copied into the scene',async ()=>{
-  const screen=await request('/api/screen');
-  const reports=screen.displays.filter(d=>d.fresh && d.report?.visible && d.report?.renderer_ok!==false);
-  const kiosk=reports.find(d=>d.report.kiosk) || (reports.length===1 ? reports[0] : null);
+byId('newScene').onclick = () => openScene('');
+byId('copyLayout').onclick = () => performScene(async () => {
+  const screen = await request('/api/screen');
+  const reports = screen.displays.filter(d=>d.fresh && d.report?.visible && d.report?.renderer_ok!==false);
+  const kiosk = reports.find(d=>d.report.kiosk) || (reports.length===1 ? reports[0] : null);
   if (!screen.probe_confirmed || !kiosk || kiosk.report.scene==='off') throw Error('No fresh visible mirror layout is available.');
-  if (kiosk.report.scene==='widgets' || kiosk.report.scene==='widget_catalog' || kiosk.report.scene==='widget_layout')
-    throw Error('Close the widget view to copy the active corners.');
-  const visible=new Map(kiosk.report.widgets.filter(w=>corners.includes(w.slot) && !w.preview).map(w=>[w.slot,w]));
-  for (const slot of corners){
-    const widget=visible.get(slot);
-    const select=byId('scene-'+slot);
-    const inventory=widget && !settings.widgets.some(w=>w.id===widget.id) ? [...settings.widgets,{id:widget.id,name:widget.label || widget.id}] : settings.widgets;
-    options(select,inventory,'Empty');
-    select.value=widget?.id || '';
+  if (['widgets','widget_catalog','widget_layout'].includes(kiosk.report.scene))
+    throw Error('Close the widget view to copy the active layout.');
+  const widgets = Object.create(null);
+  for (const widget of kiosk.report.widgets){
+    if (!sceneSlots.includes(widget.slot) || widget.preview) continue;
+    if (Object.values(widgets).some(slot=>overlaps(slot,widget.slot))) continue;
+    widgets[widget.id] = widget.slot;
+    if (!sceneWidgetLabels.has(widget.id)) sceneWidgetLabels.set(widget.id,widget.label || widget.id);
   }
+  setSceneLayout(widgets);
+  return 'Visible layout copied. Save the scene to keep this layout.';
 });
 byId('sceneForm').onsubmit = event => {
   event.preventDefault();
-  const name=byId('sceneName').value.trim().replace(/\s+/g,' ').toLowerCase();
-  const path='/api/scenes/'+encodeURIComponent(name);
-  const action=event.submitter?.value;
-  if (action==='run' || action==='arm'){
-    perform(action==='arm' ? 'Armed for the next walk-up for two hours' : 'Scene started',
-      ()=>request(path+'/'+action,'POST'));
+  const {name: input, ...scene} = readDraft();
+  const name = input.trim().replace(/\s+/g,' ').toLowerCase();
+  if (!/^[a-z0-9 -]{1,40}$/.test(name)){
+    sceneStatus('Use a name of up to 40 letters, digits, spaces or dashes.',true);
     return;
   }
-  const widgets=Object.create(null);
-  for (const slot of corners){
-    const id=byId('scene-'+slot).value;
-    if (!id) continue;
-    if (Object.hasOwn(widgets,id)){ status('Choose each widget only once.',true); return; }
-    widgets[id]=slot;
+  if (!selectedScene && Object.hasOwn(settings.scenes,name)){
+    sceneStatus('That scene already exists. Choose it from the list to edit it.',true);
+    return;
   }
-  perform('Scene saved',async ()=>{
-    await request(path,'PUT',{brightness:Number(byId('brightness').value)/100,seconds:Number(byId('seconds').value),widgets});
-    await load();
-    byId('scenes').value=name;
-    renderScene(settings.widgets,name);
+  performScene(async () => {
+    await request('/api/scenes/'+encodeURIComponent(name),'PUT',scene);
+    settings.scenes[name] = scene;
+    openScene(name,true);
+    return 'Scene saved';
   });
 };
+for (const [id,action,message] of [
+  ['runScene','run','Scene started'],
+  ['armScene','arm','Armed for the next walk-up for two hours']
+]){
+  byId(id).onclick = () => performScene(async () => {
+    await request('/api/scenes/'+encodeURIComponent(selectedScene)+'/'+action,'POST');
+    return message;
+  });
+}
 </script>
 </body>
 </html>

@@ -97,10 +97,11 @@ quiet_hours = "22:30-07:00"   # urgent only chimes then, unless the note says "c
 # [] = the old way: transcribe everything and look for wake_words.
 models = ["wake/albedo.onnx"]
 threshold = 0.5   # 0-1: higher means fewer false wakes and more misses
-# thresholds = { albedo = 0.6 }   # per name, if one wakes her too easily
+# Per name. Albedo's near misses from 0.3 up were nearly all him saying it (2026-12-06, see README).
+thresholds = { albedo = 0.3 }
 chime = true      # a soft blip the moment her name is heard (not in quiet hours)
 # Near misses (a score from 0.2 up to the threshold) and wakes are logged, and the last 3 s of
-# mic audio saved here (at most 400 clips) to retrain from; "" saves nothing. They stay on the Pi.
+# mic audio saved here (the newest 400 of each) to retrain from; "" saves nothing. They stay on the Pi.
 save_clips = "logs/wake"
 
 [volume]

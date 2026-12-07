@@ -40,16 +40,20 @@
     display:flex;flex-direction:column;gap:16px;background:#000;pointer-events:auto}
   #widgetCatalog[hidden]{display:none}
   #widgetCatalog h2{font:var(--title);font-size:38px;margin:0}
-  #widgetCatalog .entries{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
-    display:flex;flex-direction:column;scrollbar-width:none;padding-inline:2px}
-  #widgetCatalog .entry{flex:1 0 auto;min-height:104px;border-top:1px solid #414852;
-    display:flex;flex-direction:column;justify-content:center;padding:12px 0;box-sizing:border-box}
-  #widgetCatalog .entry header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-  #widgetCatalog .name{font:var(--title);overflow-wrap:anywhere}
-  #widgetCatalog .status{display:inline-flex;flex:none;align-self:center;margin-left:auto;color:#aebdce}
-  #widgetCatalog .status svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-  #widgetCatalog .scroll-help{font:var(--detail);color:#aebdce;text-align:right}
-  #widgetCatalog .description{margin:6px 0 0;font:var(--body);color:#e4e8ec}
+  #widgetCatalog .catalog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  #catalogToggle{min-height:44px;padding:8px 13px;border:1px solid #535961;border-radius:10px;
+    background:#17191c;color:#f2f2f2;font:var(--detail);cursor:pointer}
+  #catalogToggle:focus-visible{outline:2px solid #d2ffff;outline-offset:3px}
+  #widgetCatalog .entries{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-inline:2px}
+  #widgetCatalog .entries[hidden]{display:none}
+  #widgetCatalog .widget-group{margin-bottom:26px}
+  #widgetCatalog .widget-group h3{font:var(--caps);letter-spacing:var(--caps-spacing);text-transform:uppercase;color:#b9c2cf;margin:0 0 8px}
+  #widgetCatalog .entry{border-top:1px solid #414852;padding:12px 0;box-sizing:border-box}
+  #widgetCatalog .name{font:var(--title);margin:0;overflow-wrap:anywhere}
+  #widgetCatalog .scroll-help,#widgetCatalog .metadata{font:var(--detail);color:#aebdce}
+  #widgetCatalog .metadata,#widgetCatalog .description,#widgetCatalog .preview{margin:5px 0 0;overflow-wrap:anywhere}
+  #widgetCatalog .description,#widgetCatalog .preview{font:var(--body);color:#e4e8ec}
+  #widgetCatalog .preview{color:#b9c2cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #widgetCatalog .scroll-help{margin:0;text-align:center}
   /* a picture asked for, filling the glass, its caption under it */
   #picture{position:absolute;inset:34px 18px 40px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}

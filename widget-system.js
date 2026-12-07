@@ -246,59 +246,34 @@
         ...(SHELF.includes(p.slot) && w.size === 'medium' ? {shelfSide:p.slot} : {})}];
     });
   }
+  const widgetTemplates = [
+    {name:'Custom status', description:'Keep a number or short status in view.', example:'Create a widget for the indoor temperature.'},
+    {name:'Countdown', description:'Count down to a date without an alarm.', example:'Make a countdown widget for Christmas.'},
+    {name:'List', description:'Keep a short list handy at a glance.', example:'Make a widget for this week’s dinners.'},
+    {name:'Progress', description:'See how far along a task is.', example:'Show the backup progress as a widget.'},
+  ];
   function catalog(s, now){
     const prefs = s.preferences || {};
-    const descriptions = {
-      'local/timer': 'See how much time is left without asking.',
-      'local/weather': 'Check the conditions before heading out.',
-      'local/notes': 'Keep reminders and messages in sight.',
-      'local/forecast': 'See the week ahead at a glance.',
-      'local/agenda': 'See what’s coming up on your calendar.',
-      'local/network': 'Spot connection problems as they happen.',
-      'template/stat': 'Keep a number or short status in view.',
-      'template/countdown': 'Count down quietly without an alarm.',
-      'template/list': 'Keep a short list handy at a glance.',
-      'template/progress': 'See how far along a task is.',
-    };
-    const kindDescriptions = {
-      stat: 'Check the latest reading at a glance.',
-      countdown: 'See how much time is left.',
-      list: 'Scan the latest items and their status.',
-      checklist: 'See what’s done and what’s left.',
-      progress: 'See how far along the work is.',
-      trend: 'See how a reading has changed.',
-      meter: 'See where a reading sits in its range.',
-      now_playing: 'See what’s playing in the room.',
-      story: 'Read the latest update in place.',
-      gauges: 'Scan several readings together.',
-    };
-    const senderDescriptions = {
-      'glass/hermes': 'See recent Hermes work and how it ended.',
-      'sonos/now': 'See what the room’s speakers are playing.',
-      'things/today': 'Keep today’s to-dos in sight.',
-      'pulse/playing': 'See what you’ve been playing lately.',
-      'pulse/thrust': 'See which repos have recent activity.',
-      'pulse/fleet': 'Spot hosts that need attention.',
-    };
-    const card = (id,name,preview,detail,phrase,example=false,description=descriptions[id]) => ({id,name,preview,detail,phrase,example,description,
-      status:prefs[id]?.hidden ? 'Hidden' : prefs[id]?.pinned ? 'Pinned' : 'Automatic'});
-    const timer = s.timers.find(t=>t.ends_ms>now), note=s.notes[0];
+    const live = new Map(s.external.filter(w=>w.expires_ms>now).map(w=>[`sender/${w.source}/${w.id}`,w]));
+    const timer = s.timers.find(t=>t.ends_ms>now), note = s.notes[0];
     const forecastHigh = s.sky?.week?.[0]?.hi ?? s.sky?.hours?.[0]?.temp;
     const event = (s.agenda || []).find(e => (e.end_ms || e.start_ms) > now);
-    return [
-      card('local/timer','Timer',timer ? countdownText(timer.ends_ms,now) : '05:00',timer ? timer.label : 'Appears when you set a timer','Set a timer for 5 minutes',!timer),
-      card('local/weather','Today\'s Weather',s.weather ? `${s.weather.temp}°` : '72°',s.weather ? s.weather.label : 'Conditions right now','Pin today\'s weather',!s.weather),
-      card('local/notes','Notes',note ? note.title : 'A note for later',note ? note.body || note.from : 'Messages from you and your agents','Leave a note that…',!note),
-      card('local/forecast','7-Day Forecast',forecastHigh == null ? '58°' : forecastHigh+'°',
-        'Daily highs and conditions','Show the seven day forecast',forecastHigh == null),
-      card('local/agenda','Agenda',event ? event.title : 'Standup','Today, from your calendar link','Show my agenda',!event),
-      card('local/network','Network',(s.network || [])[0]?.title || 'Offline','Appears only when the network has a problem','Is the network okay?',!(s.network || []).length),
-      ...s.external.filter(w=>!(w.source === 'axon' && w.id === 'activity') && w.expires_ms>now && EXTERNAL_KINDS.includes(w.kind)).map(w=>card(`sender/${w.source}/${w.id}`,w.label || w.title,externalPreview(w,now),w.source,`Hide ${w.label || w.title}`,false,senderDescriptions[`${w.source}/${w.id}`] || kindDescriptions[w.kind])),
-      {...card('template/stat','Custom status','3','A number or short status','Make a widget for…',true),status:'Available'},
-      {...card('template/countdown','Countdown','02:30','A quiet countdown, without an alarm','Make a countdown widget…',true),status:'Available'},
-      {...card('template/list','List','Groceries','Up to five rows, like a shopping list','Put my shopping list up',true),status:'Available'},
-      {...card('template/progress','Progress','62%','How far along something is','Make a progress widget…',true),status:'Available'},
-    ];
+    const builtin = {
+      'local/timer': timer && {preview:countdownText(timer.ends_ms,now),detail:timer.label},
+      'local/weather': s.weather && {preview:`${s.weather.temp}°`,detail:s.weather.label},
+      'local/notes': note && {preview:note.title,detail:note.body || note.from},
+      'local/forecast': forecastHigh != null && {preview:forecastHigh+'°'},
+      'local/agenda': event && {preview:event.title},
+      'local/network': s.network?.[0] && {preview:s.network[0].title},
+      'local/video': s.video && {},
+    };
+    return (s.catalog || []).map(entry=>{
+      const widget = live.get(entry.id);
+      const sample = entry.id.startsWith('local/') ? builtin[entry.id] : widget && {preview:externalPreview(widget,now)};
+      const headline = widget?.kind === 'now_playing' ? widget.title : widget?.kind === 'story' ? widget.headline : '';
+      return {...entry,...sample,headline,example:!sample,
+        status:prefs[entry.id]?.hidden ? 'Hidden' : prefs[entry.id]?.pinned ? 'Pinned' : 'Automatic'};
+    });
   }
   // Preserve every word, explicit paragraph break and Unicode character.
   function wrapText(text, width, measure){
@@ -317,12 +292,13 @@
     }
     return lines;
   }
-  function layoutSlots(widgets) {
+  function layoutSlots(widgets, catalog = []) {
+    const names = new Map(catalog.map(({id,name})=>[id,name]));
     const placed = new Map(widgets.map(widget => [widget.slot, widget]));
     return [...SLOTS, CENTER, ...SHELF].map(slot => {
       const widget = placed.get(slot) || (SHELF.includes(slot) ? placed.get('shelf') : null);
       const data = widget?.data;
-      const label = data ? (data.label || data.title || data.headline || widget.id.split('/').at(-1)) : '';
+      const label = data ? (names.get(widget.id) || data.label || data.title || data.headline || widget.id.split('/').at(-1)) : '';
       return {slot, label, shared:widget?.slot === 'shelf'};
     });
   }
@@ -552,7 +528,7 @@
     const artY = top + (height - cover - separation - text) / 2;
     return {artY, cover, textY:artY + cover + separation, textHeight:text};
   }
-  const api = {TIERS,SLOTS,SHELF,CENTER,CENTER_KINDS,SHELF_SCENES,ROW_MS,SIZES,DEFAULT_SIZE,EXTERNAL_KINDS,DWELL_MS,candidates,smallForm,Scheduler,countdownText,wrapText,catalog,layoutSlots,nowPlayingLayout};
+  const api = {TIERS,SLOTS,SHELF,CENTER,CENTER_KINDS,SHELF_SCENES,ROW_MS,SIZES,DEFAULT_SIZE,EXTERNAL_KINDS,DWELL_MS,candidates,smallForm,Scheduler,countdownText,wrapText,catalog,widgetTemplates,layoutSlots,nowPlayingLayout};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GlassWidgets = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

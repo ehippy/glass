@@ -1,5 +1,7 @@
 //! Quiet, data-only readouts from external senders. Every kind is data the display draws in its
 //! own style; nothing a sender sends is markup or code. See WIDGETS.md.
+mod catalog;
+
 pub use crate::config::WidgetRotation;
 use crate::hub::Hub;
 use serde::{Deserialize, Serialize};
@@ -230,6 +232,7 @@ pub struct Preference {
 pub struct Widgets {
     pub center: crate::center::Center,
     inner: Arc<Mutex<BTreeMap<String, Widget>>>,
+    published_catalog: Arc<Mutex<Vec<catalog::Entry>>>,
     path: PathBuf,
     hub: Hub,
     preferences: Arc<Mutex<BTreeMap<String, Preference>>>,
@@ -290,6 +293,7 @@ impl Widgets {
             center,
             preferences: Arc::new(Mutex::new(preferences)),
             inner: Arc::new(Mutex::new(records)),
+            published_catalog: Arc::new(Mutex::new(Vec::new())),
             path,
             hub,
             rotations: Arc::new(Mutex::new(rotations)),
@@ -362,6 +366,29 @@ impl Widgets {
     pub fn preferences(&self) -> BTreeMap<String, Preference> {
         self.preferences.lock().unwrap().clone()
     }
+    pub fn catalog(&self) -> Vec<catalog::Entry> {
+        self.catalog_for(&self.inner.lock().unwrap())
+    }
+    fn catalog_for(&self, widgets: &BTreeMap<String, Widget>) -> Vec<catalog::Entry> {
+        let now = now_ms();
+        let live = widgets.values().filter(|w| w.expires_ms > now)
+            .map(|w| format!("sender/{}/{}", w.source, w.id)).collect();
+        let referenced = self.preferences().into_keys()
+            .chain(self.rotations().into_iter().flat_map(|rotation| rotation.widgets))
+            .chain(self.hub.scenes.list().into_values().flat_map(|scene| scene.widgets.into_keys()));
+        catalog::entries(live, referenced)
+    }
+    pub fn publish_catalog(&self) {
+        self.publish_catalog_for(&self.inner.lock().unwrap());
+    }
+    fn publish_catalog_for(&self, widgets: &BTreeMap<String, Widget>) {
+        let entries = self.catalog_for(widgets);
+        let mut previous = self.published_catalog.lock().unwrap();
+        if *previous != entries {
+            self.hub.send(json!({"t":"widget_catalog", "entries":entries}));
+            *previous = entries;
+        }
+    }
     /// A widget that stays off until he asks for it (the debug widget): hidden unless he has
     /// already made a choice for it, which stands.
     pub fn hide_by_default(&self, id: &str) {
@@ -380,6 +407,7 @@ impl Widgets {
     }
     fn publish_preferences(&self) {
         self.hub.send(json!({"t":"widget_preferences", "preferences":self.preferences()}));
+        self.publish_catalog();
     }
     /// glassd.toml's rotations, under what he's asked for by voice.
     pub fn set_configured_rotations(&self, rotations: Vec<WidgetRotation>) {
@@ -398,6 +426,7 @@ impl Widgets {
     }
     fn publish_rotations(&self) {
         self.hub.send(json!({"t":"widget_rotations", "slots":self.rotations()}));
+        self.publish_catalog();
     }
     /// Share one corner between widgets, taking turns every `seconds`, pinned or not: what he asks
     /// for when his pins outgrow the corners. Unhides any he'd hidden, so each gets its turn.
@@ -474,34 +503,19 @@ impl Widgets {
     }
     /// A widget's full id from how it's named ("forecast", "music", or "sender/hermes/week-dinners").
     pub fn resolve(&self, target: &str) -> Result<String, String> {
-        Ok(match target {
-            "weather" | "today's weather" | "todays weather" | "local/weather" => "local/weather".to_string(),
-            "timers" | "timer" | "local/timer" => "local/timer".to_string(),
-            "notes" | "local/notes" => "local/notes".to_string(),
-            "forecast" | "the week" | "seven day forecast" | "seven-day forecast"
-          | "7 day forecast" | "7-day forecast" | "local/forecast" => "local/forecast".to_string(),
-            "agenda" | "calendar" | "local/agenda" => "local/agenda".to_string(),
-            // the video playing in the page (video.rs); its place holds from one video to the next
-            "video" | "the video" | "local/video" => "local/video".to_string(),
-            // a plugin's widget by the name he uses for it ("music" while the Sonos plays):
-            // preferences for it hold while it comes and goes
-            said if crate::plugin::registry().widget_alias(said).is_some() => {
-                crate::plugin::registry().widget_alias(said).unwrap_or_default()
-            }
-            other
-                if self.preferences().contains_key(other)
-                    || self.all().iter().any(|w| format!("sender/{}/{}", w.source, w.id) == other) =>
-            {
-                other.to_string()
-            }
-            said => return self.by_name(said),
-        })
+        let target = target.trim();
+        let entries = self.catalog();
+        if entries.iter().any(|entry| entry.id == target) {
+            return Ok(target.to_string());
+        }
+        if let Some(id) = crate::plugin::registry().widget_alias(target) {
+            return Ok(id);
+        }
+        self.by_name(target, &entries)
     }
-    /// The one widget he means by a name ("the Hermes widget", "inside temperature", "backlog"), or
-    /// the right one for an id the model half-remembered ("sender/hermes/hermes" for
-    /// sender/glass/hermes): matched on its id's last part, its label and the name she says for it,
-    /// whole words only. Saves her the list_widgets round trip a guessed id cost (2026-12-04).
-    fn by_name(&self, said: &str) -> Result<String, String> {
+    /// Stable names and aliases take precedence. Older senders' labels still work as a fallback
+    /// for a spoken request, without changing the name shown in the catalog.
+    fn by_name(&self, said: &str, entries: &[catalog::Entry]) -> Result<String, String> {
         const FILLER: [&str; 8] = ["the", "my", "a", "an", "widget", "widgets", "card", "readout"];
         let norm = |s: &str| {
             let s: String = s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
@@ -512,42 +526,37 @@ impl Widgets {
         if wanted.is_empty() {
             return Err(unknown());
         }
-        let mut known: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let builtins = ["local/weather", "local/timer", "local/notes", "local/forecast", "local/agenda", "local/video"];
-        let ids = builtins.iter().map(|id| id.to_string()).chain(self.preferences().into_keys());
-        for id in ids {
-            known
-                .entry(id.clone())
-                .or_default()
-                .extend([norm(id.rsplit('/').next().unwrap_or(&id)), norm(&name_of(&id))]);
+        let stable: BTreeMap<_, _> = entries.iter().map(|entry| {
+            let names = [entry.name.as_str(), entry.id.rsplit('/').next().unwrap_or(&entry.id)]
+                .into_iter().chain(entry.aliases.iter().map(String::as_str)).map(norm).collect::<Vec<_>>();
+            (entry.id.as_str(), names)
+        }).collect();
+        let mut found: Vec<_> = stable.iter().filter(|(_, names)| names.contains(&wanted)).map(|(&id, _)| id).collect();
+        if found.is_empty() {
+            let live_labels: BTreeMap<_, _> = self.all().into_iter().filter_map(|w| {
+                let id = format!("sender/{}/{}", w.source, w.id);
+                let fields = serde_json::to_value(w.content).ok()?;
+                Some((id, norm(fields["label"].as_str()?)))
+            }).collect();
+            found = stable.keys().copied().filter(|id| live_labels.get(*id) == Some(&wanted)).collect();
+            if found.is_empty() {
+                let words = |a: &str, b: &str| !b.is_empty() && format!(" {a} ").contains(&format!(" {b} "));
+                found = stable.iter().filter(|(id, names)| {
+                    names.iter().chain(live_labels.get(**id)).any(|name| words(name, &wanted) || words(&wanted, name))
+                }).map(|(&id, _)| id).collect();
+            }
         }
-        for w in self.all() {
-            let label =
-                serde_json::to_value(&w.content).ok().and_then(|c| c["label"].as_str().map(norm)).unwrap_or_default();
-            let id = format!("sender/{}/{}", w.source, w.id);
-            known.entry(id.clone()).or_default().extend([norm(&w.id), norm(&name_of(&id)), label]);
-        }
-        let words = |a: &str, b: &str| !b.is_empty() && format!(" {a} ").contains(&format!(" {b} "));
-        let exact: Vec<&String> =
-            known.iter().filter(|(_, n)| n.iter().any(|n| *n == wanted)).map(|(id, _)| id).collect();
-        let found = if exact.is_empty() {
-            known
-                .iter()
-                .filter(|(_, n)| n.iter().any(|n| words(n, &wanted) || words(&wanted, n)))
-                .map(|(id, _)| id)
-                .collect()
-        } else {
-            exact
-        };
         match found.as_slice() {
-            [one] => Ok(one.to_string()),
+            [one] => Ok((*one).to_string()),
             [] => Err(unknown()),
             many => Err(format!(
                 "\"{said}\" could be {}; ask which",
-                many.iter().map(|id| name_of(id)).collect::<Vec<_>>().join(" or ")
+                entries.iter().filter(|entry| many.contains(&entry.id.as_str()))
+                    .map(|entry| entry.name.as_str()).collect::<Vec<_>>().join(" or ")
             )),
         }
     }
+
     /// Display overrides belong to the household, not to the sender's record or its TTL.
     pub fn configure(
         &self,
@@ -648,6 +657,7 @@ impl Widgets {
     }
     fn publish(&self, m: &BTreeMap<String, Widget>) {
         self.hub.send(json!({"t":"widgets", "widgets":m.values().collect::<Vec<_>>() }));
+        self.publish_catalog_for(m);
     }
     fn save(&self, m: &BTreeMap<String, Widget>) {
         let tmp = self.path.with_extension("json.tmp");

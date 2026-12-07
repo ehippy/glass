@@ -223,6 +223,7 @@ function handleLive(m){
     // the widget on the full screen updates in place, and the view closes if it went away
     if (cur === 'widget'){ if (bigWidget()) uploadScene(true); else { stage.dismiss(); refreshStage(); } }
   }
+  else if (m.t === 'widget_catalog'){ widgetCatalog = m.entries || []; if (cur === 'widget_catalog') renderCatalog(); }
   else if (m.t === 'widget_preferences'){ widgetPreferences = m.preferences || {}; refreshStage(); }
   else if (m.t === 'notes'){
     // what the note widget showed just before, for sweeping a dismissed note away as dust

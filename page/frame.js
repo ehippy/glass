@@ -445,21 +445,21 @@ function reportScreen(now){
   const COVERING_VIEWS = {widget_layout:'layout map', weather_week:'forecast', wiki:'article', picture:'picture',
     widget_catalog:'widget list', notes:'notes', widget:'full-screen widget'};
   if(!displaySocket || displaySocket.readyState!==1 || !live.on || now-screenReportAt<1000) return;
+  const widgetNames = new Map(widgetCatalog.map(({id,name})=>[id,name]));
   const rendered=[...widgetState.slots.values()].filter(s=>s.id && s.widget).map(s=>({
-    id:s.widget.id,kind:s.widget.kind,slot:s.widget.slot,settled:!s.targetAt || Date.now()-s.targetAt>=1200,label:s.widget.data.label || s.widget.data.headline,
+    id:s.widget.id,name:widgetNames.get(s.widget.id),kind:s.widget.kind,slot:s.widget.slot,settled:!s.targetAt || Date.now()-s.targetAt>=1200,label:s.widget.data.label || s.widget.data.headline,
     text:widgetState.renderedText.get(s.widget.id) || [],
     geometry:widgetGeometry(s.widget.slot), preview:false
   }));
   const present=new Set(rendered.map(w=>w.id));
-  const potential=GlassWidgets.catalog({timers:timersLive,notes:notesLive,
-    weather:weatherWidgetUntil ? weatherNow : null,external:externalWidgets,preferences:widgetPreferences,sky:skyNow},Date.now());
+  const potential=GlassWidgets.catalog(widgetInputs('ambient'),Date.now());
   const report={probe:pendingScreenProbe,scene:cur,holiday:typeof holidayLook==='undefined' ? null : holidayLook,conversation:live.state,content:stage.content,dock:stage.dock,center:center.toJSON(),
     visible:document.visibilityState==='visible',renderer_ok:!gl.isContextLost(),kiosk:KIOSK,settled:transT>1.4,
     viewport:{width:W,height:H},perf:typeof perfReport==='function' ? perfReport() : null,widgets:cur==='off' ? [] : rendered,
     camera_preview:!cameraPreview.hidden && cameraPreview.complete && cameraPreview.naturalWidth > 0,
     video:window.glassVideo ? glassVideo.describe() : null,
     web:web.url ? {title:web.title,url:web.url,loaded:web.loaded} : null,
-    omitted:potential.filter(w=>!present.has(w.id) && !w.id.startsWith('template/')).map(w=>({id:w.id,
+    omitted:potential.filter(w=>!present.has(w.id)).map(w=>({id:w.id,
       reason:cur==='off' ? 'screen off' : widgetPreferences[w.id]?.hidden ? 'hidden' : w.example ? 'no current data'
         : cur===w.id.split('/')[1] || (cur==='weather_week' && w.id==='local/forecast') ? 'shown full screen'
         : COVERING_VIEWS[cur] ? `covered by the ${COVERING_VIEWS[cur]}` : widgetScheduler.reasons.get(w.id) || 'not selected by scheduler'}))};

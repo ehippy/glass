@@ -44,6 +44,13 @@ args = { action = "templates" }
 
 # ---- shortcuts apply only while the corresponding view is open
 [[rule]]
+match = ["back to widgets", "back to the widget list"]
+when_shown = "widget_catalog"
+exact = true
+tool = "show_widgets"
+args = { action = "open" }
+
+[[rule]]
 match = ["scroll down", "next", "next page", "next list page", "next widgets", "next widget page", "more widgets", "show me more", "keep going", "forward"]
 when_shown = "widget_catalog"
 exact = true

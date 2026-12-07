@@ -250,7 +250,7 @@ pub fn spawn_vad(
                     // While she talks her name still works, held to a stricter score: she says it
                     // herself sometimes ("it's Kagami, with an i"), and the canceller leaves her a
                     // faint echo of it, while yours comes through whole. It interrupts her.
-                    let need = if replying { (thresholds[word] + 0.25).min(0.9) } else { thresholds[word] };
+                    let need = if replying { over_her_voice(thresholds[word]) } else { thresholds[word] };
                     if score < need || fired.elapsed() < Duration::from_secs(2) {
                         continue;
                     }
@@ -2208,6 +2208,13 @@ fn name_stub(word: &str) -> &str {
     word.strip_suffix("'s").unwrap_or(word).trim_end_matches('\'')
 }
 
+/// The score her name needs while she's talking. It never drops below what the usual 0.5 asks for: a
+/// lower threshold is chosen from near misses, and none are kept while she talks, so nothing says
+/// the echo of her own voice would stay under it.
+fn over_her_voice(threshold: f32) -> f32 {
+    (threshold + 0.25).clamp(0.75, 0.9)
+}
+
 /// True when a transcript word is plausibly her name misheard: spelled the same, or one letter
 /// off ("kagam" for "kagami", "tesca" for "tezca"). Names under four letters have to match
 /// exactly -- with a letter of slack, "cat" would answer to "bat". One letter is the whole
@@ -2264,6 +2271,14 @@ pub fn without_wake(text: &str, wake: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_lower_wake_threshold_stays_strict_over_her_voice() {
+        assert_eq!(over_her_voice(0.3), 0.75, "as strict as with the usual threshold");
+        assert_eq!(over_her_voice(0.5), 0.75);
+        assert!((over_her_voice(0.6) - 0.85).abs() < 1e-6, "a stricter name stays stricter");
+        assert_eq!(over_her_voice(0.8), 0.9, "but within reach");
+    }
+
     // 2026-12-04: "Put the music in the center." -> "The music is now resting in the center.", no tool
     #[test]
     fn a_done_with_no_tool_is_never_said() {

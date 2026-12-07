@@ -52,6 +52,8 @@ struct Window {
     url: String,
     /// Counts windows, so an old one's timer doesn't close a newer one.
     n: u64,
+    /// This window's claim on the panel's turn (video::PANEL), released when it ends.
+    panel: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -81,16 +83,13 @@ struct Favorites {
 
 pub fn init(cfg: &config::Web, video: &config::Video, hub: Hub) {
     let http = reqwest::Client::builder().timeout(Duration::from_secs(6)).build().unwrap_or_default();
-    // a window left by a glassd that stopped: take it down, and the panel back with it
-    let left = std::process::Command::new("pkill")
-        .args(["-f", PROFILE])
-        .status()
-        .is_ok_and(|s| s.success());
+    // a window left by a glassd that stopped: take it down
+    let _ = std::process::Command::new("pkill").args(["-f", PROFILE]).status();
+    // and straighten the panel back unconditionally: a glassd that went with a window up may have
+    // taken chromium with it, leaving the turn claimed by nothing at all
+    let after = video.mpv_after.clone();
+    tokio::spawn(async move { crate::video::run_shell(&after).await });
     let (turn_before, turn_after) = (video.mpv_before.clone(), video.mpv_after.clone());
-    if left {
-        let after = turn_after.clone();
-        tokio::spawn(async move { crate::video::run_shell(&after).await });
-    }
     if WEB.set(Web {
         cfg: cfg.clone(),
         turn_before,
@@ -105,11 +104,16 @@ pub fn init(cfg: &config::Web, video: &config::Video, hub: Hub) {
     }
 }
 
-/// The panel goes back to the page when a window's close was the last thing over the glass: no
-/// newer window sitting there (a `>` would strand a dead one in the slot) and no mpv still
-/// wanting it turned. The turn commands are idempotent, so a redundant restore is only a log line.
-fn hands_back(cur: Option<u64>, mine: u64, mpv_up: bool) -> bool {
-    cur.is_none_or(|n| n <= mine) && !mpv_up
+/// The live web window's claim on the panel's turn, so mpv can pass its turn to the window
+/// instead of restoring while someone is still reading a page.
+pub fn cover() -> Option<u64> {
+    WEB.get()?
+        .window
+        .lock()
+        .unwrap()
+        .as_mut()
+        .filter(|w| matches!(w.child.try_wait(), Ok(None)))
+        .map(|w| w.panel)
 }
 
 /// Closes the window on "clear the screen" and when the mirror goes off, like the framed page.
@@ -344,9 +348,11 @@ impl Web {
 
     async fn open_window(&self, url: &str, title: &str, scale: f64) -> Result<(), String> {
         self.close_frame();
+        // claim the panel before closing any old window: that window's watcher can no longer hand
+        // the panel back out from under us. And turn before spawning, so the browser computes its
+        // layout for the portrait glass.
+        let panel = crate::video::claim_panel(crate::video::Cover::Web, &self.turn_before).await;
         self.close_window();
-        // the panel turns first, so the browser computes its layout for the portrait glass
-        crate::video::run_shell(&self.turn_before).await;
         let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
         let profile = format!("{home}/{PROFILE}");
         lock_down(&profile);
@@ -384,17 +390,17 @@ impl Web {
             Ok(child) => child,
             Err(e) => {
                 // nothing is over the glass any more, so the page gets the panel back
-                if hands_back(None, 0, crate::video::mpv_up()) {
-                    crate::video::run_shell(&self.turn_after).await;
-                }
+                let other = crate::video::mpv_claim().map(|g| (crate::video::Cover::Mpv, g));
+                crate::video::release_panel((crate::video::Cover::Web, panel), other, &self.turn_after).await;
                 return Err(e);
             }
         };
         let n = crate::clock::now_ms();
-        *self.window.lock().unwrap() = Some(Window { child, title: title.to_string(), url: url.to_string(), n });
+        *self.window.lock().unwrap() = Some(Window { child, title: title.to_string(), url: url.to_string(), n, panel });
         tracing::info!("web: opened {url} full screen");
-        // whoever ends the window's turn at the panel: a requested close, the timeout, or chromium
-        // dying by itself, which no close call will ever be told about.
+        // whoever ends the window's turn gives the panel back: a requested close, the timeout, or
+        // chromium dying by itself, which no close call will ever be told about. When a newer
+        // window replaced this one, this release is a no-op — the newer claim holds the turn.
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(900)).await;
@@ -406,10 +412,8 @@ impl Web {
                 }
             }
             if let Some(web) = WEB.get() {
-                let cur = web.window.lock().unwrap().as_ref().map(|w| w.n);
-                if hands_back(cur, n, crate::video::mpv_up()) {
-                    crate::video::run_shell(&web.turn_after).await;
-                }
+                let other = crate::video::mpv_claim().map(|g| (crate::video::Cover::Mpv, g));
+                crate::video::release_panel((crate::video::Cover::Web, panel), other, &web.turn_after).await;
             }
         });
         if self.cfg.window_minutes > 0 {
@@ -709,18 +713,6 @@ mod tests {
         assert!(find(&f, "the weather radar").is_none());
         assert_eq!(f[0].zoom, Some(0.7));
         assert!(f[1].full_screen && !f[0].full_screen);
-    }
-
-    #[test]
-    fn the_panel_returns_to_the_last_thing_over_it() {
-        // window gone and nothing playing: the page gets the turned panel back
-        assert!(hands_back(None, 7, false));
-        // the browser died by itself and left its corpse in the slot: still ours to hand back
-        assert!(hands_back(Some(7), 7, false));
-        // a newer window took the glass: its watcher hands the panel back, not this one
-        assert!(!hands_back(Some(9), 7, false));
-        // mpv is mid-video on the turned panel: closing a web window is no place to straighten it
-        assert!(!hands_back(None, 7, true));
     }
 
     #[test]

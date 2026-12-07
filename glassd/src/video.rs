@@ -67,7 +67,74 @@ pub fn init(cfg: &config::Video, hub: Hub) {
 }
 
 /// Which mpv is the latest, so an older one's exit doesn't undo a newer one's `mpv_before`.
+/// Bumped when a launch takes the panel, so it doubles as that mpv's claim on it.
 static MPV_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// What's covering full screen: the only things that turn the panel are these, and a turn must
+/// outlive its cover only until the last cover standing ends.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cover {
+    Web,
+    Mpv,
+}
+
+/// Who holds the panel's turn: the cover that claimed it last, and the id of that claim.
+static PANEL: tokio::sync::Mutex<Option<(Cover, u64)>> = tokio::sync::Mutex::const_new(None);
+/// Bumped per claim, so ids are unique and each cover keeps its own in its own bookkeeping.
+static PANEL_CLAIM: AtomicU64 = AtomicU64::new(0);
+
+/// What a release does: restore the panel, pass the turn to the other cover still standing, or
+/// do nothing because someone else took the turn over.
+#[derive(Debug, PartialEq, Eq)]
+enum HandBack {
+    Restore,
+    Pass((Cover, u64)),
+    Nothing,
+}
+
+/// The whole ownership rule, out of the async code so it can be tested: whoever holds the turn
+/// restores it when no other cover is up, or hands it to the one that is; a cover that no longer
+/// holds the turn does nothing, because whoever took it over restores when it ends.
+fn hand_back(owner: Option<(Cover, u64)>, me: (Cover, u64), other: Option<(Cover, u64)>) -> HandBack {
+    if owner != Some(me) {
+        return HandBack::Nothing;
+    }
+    match other {
+        Some(next) => HandBack::Pass(next),
+        None => HandBack::Restore,
+    }
+}
+
+/// Turn the panel for a cover coming up, and take the turn. The turn command runs even if the
+/// other kind of cover is already up (it's idempotent): if that cover is in fact on its way out,
+/// its restore — serialized on this same lock — will have finished before this turn lands.
+pub async fn claim_panel(who: Cover, before: &str) -> u64 {
+    let mut turn = PANEL.lock().await;
+    run_shell(before).await;
+    let id = PANEL_CLAIM.fetch_add(1, Ordering::SeqCst) + 1;
+    *turn = Some((who, id));
+    id
+}
+
+/// A cover we own the turn for has ended (or failed to come up): act per [`hand_back`], all of it
+/// under the panel lock so a restore in progress can never finish after a newer claim's turn.
+/// `other` is the other kind of cover's live claim, if it's up.
+pub async fn release_panel(me: (Cover, u64), other: Option<(Cover, u64)>, after: &str) {
+    let mut turn = PANEL.lock().await;
+    match hand_back(*turn, me, other) {
+        HandBack::Restore => {
+            *turn = None;
+            run_shell(after).await;
+        }
+        HandBack::Pass(next) => *turn = Some(next),
+        HandBack::Nothing => {}
+    }
+}
+
+/// mpv's live claim on the panel, for the web side to hand its turn to.
+pub fn mpv_claim() -> Option<u64> {
+    mpv_up().then(|| MPV_GEN.load(Ordering::SeqCst))
+}
 
 pub(crate) async fn run_shell(command: &str) {
     if command.trim().is_empty() {
@@ -696,13 +763,14 @@ impl Video {
         let out = log.as_ref().and_then(|f| f.try_clone().ok()).map(Stdio::from).unwrap_or_else(Stdio::null);
         let err = log.map(Stdio::from).unwrap_or_else(Stdio::null);
         cmd.args(&c.extra_args).arg("--").args(items).stdin(Stdio::null()).stdout(out).stderr(err).kill_on_drop(false);
-        if !c.mpv_before.trim().is_empty() {
-            run_shell(&c.mpv_before).await;
-        }
+        // the panel is this mpv's until its watcher releases it; MPV_GEN holds the claim id, so
+        // a newer mpv takes the turn over and this one's watcher goes quiet
+        let mine = claim_panel(Cover::Mpv, &c.mpv_before).await;
+        MPV_GEN.store(mine, Ordering::SeqCst);
         let child = match cmd.spawn() {
             Ok(child) => child,
             Err(e) => {
-                run_shell(&c.mpv_after).await;
+                release_panel((Cover::Mpv, mine), crate::web::cover().map(|id| (Cover::Web, id)), &c.mpv_after).await;
                 return Err(e).with_context(|| format!("can't run {}", c.mpv));
             }
         };
@@ -711,7 +779,7 @@ impl Video {
             st.child = Some(child);
             st.show = show;
         }
-        self.after_mpv();
+        self.after_mpv(mine);
         // Wait until something is actually playing, so a file that won't open (or a YouTube search
         // with no result) is reported instead of "Playing". A YouTube lookup takes a few seconds;
         // past the deadline it's taken as still loading.
@@ -737,14 +805,14 @@ impl Video {
         Ok(())
     }
 
-    /// Runs `mpv_after` once this mpv is gone (stopped, or done by itself), unless another mpv has
-    /// started since.
-    fn after_mpv(&self) {
+    /// Runs `mpv_after` once this mpv is gone (stopped, or done by itself), unless another mpv
+    /// took the turn since — and if a web window is still up, the turn passes to it instead, to
+    /// restore when that window ends.
+    fn after_mpv(&self, mine: u64) {
         let after = self.cfg.mpv_after.clone();
         if after.trim().is_empty() {
             return;
         }
-        let mine = MPV_GEN.fetch_add(1, Ordering::SeqCst) + 1;
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(500)).await;
@@ -756,7 +824,7 @@ impl Video {
                     st.child.as_mut().is_none_or(|c| !matches!(c.try_wait(), Ok(None)))
                 });
                 if gone {
-                    run_shell(&after).await;
+                    release_panel((Cover::Mpv, mine), crate::web::cover().map(|id| (Cover::Web, id)), &after).await;
                     return;
                 }
             }
@@ -2323,6 +2391,21 @@ fn capitalize(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::{hand_back, Cover, HandBack};
+
+    #[test]
+    fn the_panel_turn_passes_to_the_last_cover() {
+        let (web, mpv) = (Cover::Web, Cover::Mpv);
+        // the owner with nothing else over the glass straightens the panel
+        assert_eq!(hand_back(Some((web, 1)), (web, 1), None), HandBack::Restore);
+        // mpv ends while a page is still up: the turn passes to the window, which restores when it ends
+        assert_eq!(hand_back(Some((mpv, 2)), (mpv, 2), Some((web, 4))), HandBack::Pass((web, 4)));
+        // a window replaced by a newer one: the newer claim holds the turn, this release is silent
+        assert_eq!(hand_back(Some((web, 6)), (web, 1), Some((mpv, 2))), HandBack::Nothing);
+        // nothing claimed the panel (a restart cleared it): releasing an old claim touches nothing
+        assert_eq!(hand_back(None, (web, 1), None), HandBack::Nothing);
+    }
+
     #[test]
     fn the_video_ducks_for_a_wake_and_her_answer_and_comes_back_for_the_follow_up() {
         let mut prev = "ambient".to_string();

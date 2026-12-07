@@ -2248,9 +2248,13 @@ mod tests {
         assert_eq!(stage["scene"], "widget_catalog");
         assert!(stage.get("catalog_action").is_none());
         assert_eq!(serde_json::to_value(widgets.preferences()).unwrap(), serde_json::to_value(preferences).unwrap());
-        for (phrase, action) in
-            [("show me my widgets", "open"), ("scroll down", "catalog_next"), ("scroll up", "catalog_previous")]
-        {
+        for (phrase, action) in [
+            ("show me my widgets", "open"),
+            ("scroll down", "catalog_next"),
+            ("scroll up", "catalog_previous"),
+            ("show widget templates", "templates"),
+            ("back to widgets", "open"),
+        ] {
             let rules: Rules = toml::from_str(include_str!("../rules.toml")).unwrap();
             let rule = match_rule(&rules.rules, &w(phrase)).unwrap();
             assert_eq!(rule.tool.as_deref(), Some("show_widgets"));

@@ -177,7 +177,7 @@ Examples and full field limits are in [the sender skill](skills/mirror/SKILL.md)
 The mirror drawer, settings remote, and voice lookup share a catalog keyed by widget ID.
 Catalog names describe the widget. Sender labels, track titles, headlines, and readings are
 display content. The drawer groups widgets by purpose and shows source, availability, and
-placement status separately. **New widget** opens the template examples.
+placement status separately. Say “Show widget templates” for examples, then “Back to widgets” to return.
 
 ## Checks
 

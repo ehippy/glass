@@ -36,21 +36,19 @@ const catalogEntries = catalogPanel.querySelector('.entries');
 const catalogReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let catalogRows = '', catalogOffset = 0, catalogPauseUntil = 0;
 const catalogTemplates = document.getElementById('catalogTemplates');
-const catalogToggle = document.getElementById('catalogToggle');
+const catalogHeading = document.getElementById('widgetCatalogTitle');
+const catalogHint = catalogPanel.querySelector('.scroll-help');
 let showingTemplates = false;
-catalogToggle.addEventListener('click', () => {
-  showingTemplates = !showingTemplates;
-  renderCatalog();
-  moveCatalog('reset');
-});
 
 function renderCatalog(){
   const opening = catalogPanel.hidden;
   catalogPanel.hidden = cur !== 'widget_catalog';
   if (catalogPanel.hidden) return;
   if (opening) showingTemplates = false;
-  catalogToggle.textContent = showingTemplates ? 'Back to widgets' : 'New widget';
-  catalogToggle.setAttribute('aria-expanded', String(showingTemplates));
+  catalogHeading.textContent = showingTemplates ? 'Widget templates' : 'Widgets';
+  catalogHint.textContent = showingTemplates
+    ? '“Back to widgets” · “Close”'
+    : '“Scroll down” · “Scroll up” · “Show widget templates” · “Close”';
   catalogTemplates.hidden = !showingTemplates;
   catalogEntries.hidden = showingTemplates;
   if (showingTemplates){

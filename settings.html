@@ -70,7 +70,9 @@
   .slot .slot-source{font-size:11px;letter-spacing:0;text-transform:none}
   .canvas-note{margin-top:10px}
   .picker{display:grid;gap:10px}
-  .widget-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:250px;overflow:auto;scrollbar-color:#656d78 transparent;padding:3px;margin:-3px}
+  .widget-list{display:grid;gap:10px;max-height:250px;overflow:auto;scrollbar-color:#656d78 transparent;padding:3px;margin:-3px}
+  .widget-group h3{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 5px}
+  .widget-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .widget-list button{min-width:0;display:flex;flex-direction:column;justify-content:center;text-align:left;overflow-wrap:anywhere;padding:7px 9px;font-size:14px}
   .widget-list button[aria-pressed=true]{border-color:var(--focus);background:var(--selected)}
   .widget-list small{font-size:11px;font-weight:500}
@@ -141,7 +143,7 @@
         <section class="card picker" id="picker" aria-labelledby="pickerTitle">
           <h2 id="pickerTitle">Widgets</h2>
           <p class="caption" id="pickerHelp"></p>
-          <label>Find a widget<input type="search" id="widgetSearch" placeholder="Name or source" autocomplete="off"></label>
+          <label>Find a widget<input type="search" id="widgetSearch" placeholder="Name, category, or source" autocomplete="off"></label>
           <div class="widget-list" id="widgets" role="group" aria-label="Widgets"></div>
           <p id="noWidgets" class="caption" hidden>No matching widgets.</p>
           <label id="pinSizing" hidden>Size when pinning without a slot
@@ -221,7 +223,7 @@ const selection = {rest:{slot:'',widget:''},scene:{slot:'',widget:''}};
 const labels = new Map();
 const active = () => selection[mode];
 const isScene = () => mode === 'scene';
-const nameOf = id => labels.get(id) || id.split('/').at(-1).replace(/[-_]/g,' ');
+const nameOf = id => labels.get(id) || id.split('/').at(-1).replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const sceneSlots = () => mirrorSlots.filter(slot => (settings.scene_slots ?? corners).includes(slot));
 const editSlots = () => isScene() ? sceneSlots() : mirrorSlots;
 
@@ -324,39 +326,57 @@ function attachDrag(button,id){
   };
 }
 function widgetDetail(id){
-  if (isScene()) return names[draft.widgets[id]] || (id.startsWith('sender/') ? id.split('/')[1] : 'Built in');
+  if (isScene()) return names[draft.widgets[id]] || 'Unplaced';
   const pref = settings.preferences[id] || {};
   return pref.hidden ? 'Hidden' : pref.pinned ? (names[pinSlot(pref)] || 'Pinned automatically') : 'Automatic';
 }
 function renderPicker(){
   const chosen = active();
   const query = byId('widgetSearch').value.trim().toLowerCase();
-  const ids = new Set([
-    ...settings.widgets.map(w=>w.id), ...Object.keys(settings.preferences), ...visible.map(w=>w.id),
-    ...(isScene() ? Object.keys(draft.widgets) : [])
-  ]);
+  const entries = new Map(settings.widgets.map(entry=>[entry.id,entry]));
+  const ids = new Set([...entries.keys(), ...Object.keys(settings.preferences), ...visible.map(w=>w.id),
+    ...(isScene() ? Object.keys(draft.widgets) : [])]);
   const inSlot = new Set(occupants(chosen.slot).map(({id})=>id));
-  const matches = [...ids].filter(id=>`${nameOf(id)} ${id}`.toLowerCase().includes(query))
-    .sort((a,b)=>Number(inSlot.has(b))-Number(inSlot.has(a)) || nameOf(a).localeCompare(nameOf(b)));
+  const groups = new Map();
+  for (const id of ids){
+    if (['local/agents','sender/axon/activity'].includes(id)) continue;
+    const entry = entries.get(id);
+    const category = entry?.category || 'Other';
+    const search = [nameOf(id), id, category, entry?.provider, ...(entry?.aliases || [])].join(' ').toLowerCase();
+    if (!query.split(/\s+/).every(word=>search.includes(word))) continue;
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(id);
+  }
   byId('pickerTitle').textContent = chosen.slot ? names[chosen.slot] : 'Widgets';
   byId('pickerHelp').textContent = chosen.slot ? 'Choose a widget, then place it.' : 'Choose a slot on the mirror or drag a widget onto one.';
-  byId('widgets').replaceChildren(...matches.map(id=>{
-    const button = element('button');
-    button.type = 'button';
-    button.dataset.widget = id;
-    button.setAttribute('aria-pressed',chosen.widget===id);
-    button.disabled = busy;
-    button.append(element('span',nameOf(id)),element('small',widgetDetail(id)));
-    attachDrag(button,id);
-    button.onclick = () => {
-      chosen.widget = id;
-      byId('pinSize').value = '';
-      for (const item of byId('widgets').children) item.setAttribute('aria-pressed',item===button);
-      renderPickerActions();
-    };
-    return button;
+  const list = byId('widgets');
+  list.replaceChildren(...[...groups].map(([category,items])=>{
+    const group = element('section',null,'widget-group');
+    const options = element('div',null,'widget-options');
+    group.append(element('h3',category),options);
+    items.sort((a,b)=>Number(inSlot.has(b))-Number(inSlot.has(a)) || nameOf(a).localeCompare(nameOf(b)));
+    for (const id of items){
+      const button = element('button');
+      button.type = 'button';
+      button.dataset.widget = id;
+      button.setAttribute('aria-pressed',chosen.widget===id);
+      button.disabled = busy;
+      const entry = entries.get(id);
+      const details = [entry?.provider !== 'Glass' ? entry?.provider : '', widgetDetail(id),
+        entry?.available === false ? 'Waiting for data' : ''].filter(Boolean);
+      button.append(element('span',nameOf(id)),element('small',[...new Set(details)].join(' · ')));
+      attachDrag(button,id);
+      button.onclick = () => {
+        chosen.widget = id;
+        byId('pinSize').value = '';
+        for (const item of list.querySelectorAll('button')) item.setAttribute('aria-pressed',item===button);
+        renderPickerActions();
+      };
+      options.append(button);
+    }
+    return group;
   }));
-  byId('noWidgets').hidden = matches.length>0;
+  byId('noWidgets').hidden = groups.size>0;
   renderPickerActions();
 }
 function renderPickerActions(){
@@ -530,7 +550,7 @@ async function capture(){
     throw Error('Close the widget view to capture the active layout.');
   const slots = editSlots();
   const widgets = kiosk.report.widgets.filter(w=>slots.includes(w.slot) && !w.preview);
-  for (const w of widgets) if (!labels.has(w.id) && w.label) labels.set(w.id,w.label);
+  for (const w of widgets) if (!labels.has(w.id) && w.name) labels.set(w.id,w.name);
   if (!isScene()){
     visible = widgets;
     return 'Visible layout refreshed.';

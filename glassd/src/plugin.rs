@@ -316,6 +316,10 @@ impl Registry {
         self.plugins.iter().map(|p| (p.name().into(), p.vocabulary())).filter(|(_, rows)| !rows.is_empty()).collect()
     }
 
+    pub fn widget_names(&self) -> Vec<WidgetName> {
+        self.plugins.iter().flat_map(|plugin| plugin.widget_names()).collect()
+    }
+
     pub fn widget_name(&self, id: &str) -> Option<WidgetName> {
         self.plugins.iter().flat_map(|p| p.widget_names()).find(|w| w.id == id)
     }

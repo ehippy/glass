@@ -9,10 +9,10 @@ const WX = 26, WY = 64;
 const CORNER_NOTE_LINES = 9, CORNER_NOTE_LINE = 28, CORNER_NOTE_FOOT = 32;
 const widgetScheduler = new GlassWidgets.Scheduler();
 const widgetState = {slots: new Map(), renderedText:new Map()};
-let widgetRotations = [];
+let widgetRotations = [], widgetCatalog = [];
 function widgetInputs(scene, preset){
   return {
-    scene, timers:timersLive, weather:preset && skyNow?.temp != null ? skyNow : weatherWidgetUntil ? weatherNow : null,
+    scene, catalog:widgetCatalog, timers:timersLive, weather:preset && skyNow?.temp != null ? skyNow : weatherWidgetUntil ? weatherNow : null,
     weatherUntil:weatherWidgetUntil, sceneWidgets:preset?.widgets,
     notes:notesLive, external:withGestureRow(scene === 'now_playing' ? externalWidgets.filter(w => w !== nowPlaying()) : externalWidgets), preferences:widgetPreferences,
     sky:skyNow, agenda:agendaLive, network:networkLive,
@@ -35,35 +35,63 @@ const catalogPanel = document.getElementById('widgetCatalog');
 const catalogEntries = catalogPanel.querySelector('.entries');
 const catalogReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let catalogRows = '', catalogOffset = 0, catalogPauseUntil = 0;
-const catalogStatusIcons = {
-  Hidden:'<path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.4 5.2a10.5 10.5 0 0 1 2.6-.3c6 0 9 7.1 9 7.1a15 15 0 0 1-2.3 3.3m-2.6 2.5c-1.2.8-2.6 1.3-4.1 1.3-6 0-9-7.1-9-7.1a15 15 0 0 1 3.3-4.3"/>',
-  Pinned:'<path d="m16 3 5 5-3 1-3.5 3.5-.5 4.5-3-3-5 5-1-1 5-5-3-3 4.5-.5L15 6z"/>',
-  Automatic:'<path d="M20 11a8 8 0 0 0-13.8-4.5L4 9m0-5v5h5m-5 4a8 8 0 0 0 13.8 4.5L20 15m-5 0h5v5"/>',
-  Available:'<path d="M12 5v14M5 12h14"/>',
-};
+const catalogTemplates = document.getElementById('catalogTemplates');
+const catalogToggle = document.getElementById('catalogToggle');
+let showingTemplates = false;
+catalogToggle.addEventListener('click', () => {
+  showingTemplates = !showingTemplates;
+  renderCatalog();
+  moveCatalog('reset');
+});
 
 function renderCatalog(){
   const opening = catalogPanel.hidden;
   catalogPanel.hidden = cur !== 'widget_catalog';
   if (catalogPanel.hidden) return;
-  const rows = GlassWidgets.catalog(widgetInputs('ambient'), Date.now()).map(card =>
-    `<article class="entry"><header><span class="name">${esc(card.name)}</span><span class="status" role="img" aria-label="${esc(card.status)}" title="${esc(card.status)}"><svg viewBox="0 0 24 24" aria-hidden="true">${catalogStatusIcons[card.status]}</svg></span></header><p class="description">${esc(card.description)}</p></article>`).join('');
-  if (rows !== catalogRows){
-    catalogRows = rows;
-    catalogEntries.innerHTML = rows;
+  if (opening) showingTemplates = false;
+  catalogToggle.textContent = showingTemplates ? 'Back to widgets' : 'New widget';
+  catalogToggle.setAttribute('aria-expanded', String(showingTemplates));
+  catalogTemplates.hidden = !showingTemplates;
+  catalogEntries.hidden = showingTemplates;
+  if (showingTemplates){
+    if (!catalogTemplates.hasChildNodes()) catalogTemplates.innerHTML = GlassWidgets.widgetTemplates.map(template =>
+      `<article class="entry"><h3 class="name">${esc(template.name)}</h3><p class="description">${esc(template.description)}</p><p class="metadata">“${esc(template.example)}”</p></article>`).join('');
+  } else {
+    const groups = new Map();
+    for (const card of GlassWidgets.catalog(widgetInputs('ambient'), Date.now())){
+      if (!groups.has(card.category)) groups.set(card.category, []);
+      groups.get(card.category).push(card);
+    }
+    const rows = [...groups].map(([category,cards]) =>
+      `<section class="widget-group"><h3>${esc(category)}</h3>${cards.map(card => {
+        const metadata = [card.provider === 'Glass' ? '' : card.provider, card.status, card.example && 'Waiting for data'].filter(Boolean).join(' · ');
+        return `<article class="entry"><span class="name">${esc(card.name)}</span><p class="metadata">${esc(metadata)}</p>${card.description ? `<p class="description">${esc(card.description)}</p>` : ''}${card.headline ? `<p class="preview">${esc(card.headline)}</p>` : ''}</article>`;
+      }).join('')}</section>`).join('');
+    if (rows !== catalogRows){
+      catalogRows = rows;
+      catalogEntries.innerHTML = rows;
+    }
   }
   if (opening) moveCatalog('catalog');
 }
 
 function moveCatalog(action){
+  if (action === 'catalog_templates' || action === 'catalog'){
+    const templates = action === 'catalog_templates';
+    if (showingTemplates !== templates){
+      showingTemplates = templates;
+      renderCatalog();
+    }
+  }
   const direction = action === 'catalog_next' ? 1 : action === 'catalog_previous' ? -1 : 0;
-  catalogEntries.scrollTop = direction ? catalogEntries.scrollTop + direction * catalogEntries.clientHeight * 0.75 : 0;
-  catalogOffset = catalogEntries.scrollTop;
+  const entries = showingTemplates ? catalogTemplates : catalogEntries;
+  entries.scrollTop = direction ? entries.scrollTop + direction * entries.clientHeight * 0.75 : 0;
+  catalogOffset = entries.scrollTop;
   catalogPauseUntil = performance.now() + (direction ? 12000 : 4500);
 }
 
 function stepCatalog(now, dt){
-  if (catalogPanel.hidden || catalogReducedMotion.matches || now < catalogPauseUntil) return;
+  if (catalogPanel.hidden || showingTemplates || catalogReducedMotion.matches || now < catalogPauseUntil) return;
   const limit = catalogEntries.scrollHeight - catalogEntries.clientHeight;
   if (limit <= 0 || catalogEntries.scrollTop >= limit) return;
   catalogOffset = Math.min(limit, Math.max(catalogOffset, catalogEntries.scrollTop) + dt * 21);
@@ -131,7 +159,7 @@ function renderSlotMap(){
   if (panel.hidden) return;
   const now = Date.now();
   const widgets = layoutScheduler.select(GlassWidgets.candidates(widgetInputs('ambient'), now), now, widgetRotations);
-  const cells = GlassWidgets.layoutSlots(widgets).map(slot => ({...slot, geo:widgetGeometry(slot.slot)}));
+  const cells = GlassWidgets.layoutSlots(widgets, widgetCatalog).map(slot => ({...slot, geo:widgetGeometry(slot.slot)}));
   const key = JSON.stringify(cells);
   if (key === lastLayout) return;
   lastLayout = key;

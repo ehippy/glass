@@ -36,6 +36,12 @@ match = ["close the dashboard", "close the page", "close the web page", "close t
 tool = "web"
 args = { action = "close" }
 
+[[rule]]
+match = ["show widget templates", "show me widget templates", "what widgets can i make"]
+exact = true
+tool = "show_widgets"
+args = { action = "templates" }
+
 # ---- shortcuts apply only while the corresponding view is open
 [[rule]]
 match = ["scroll down", "next", "next page", "next list page", "next widgets", "next widget page", "more widgets", "show me more", "keep going", "forward"]

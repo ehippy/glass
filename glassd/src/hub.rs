@@ -28,7 +28,7 @@ pub enum Frame {
 /// (or reloads) mid-conversation starts on the right scene.
 /// Message types a newly connected page needs to catch up on, in replay order: the latest of
 /// each is kept. (The shown scene is kept separately, last, since dismissing it clears it.)
-const STICKY: [&str; 15] = [
+const STICKY: [&str; 16] = [
     "holiday",
     "center",
     "abilities",
@@ -43,6 +43,7 @@ const STICKY: [&str; 15] = [
     "notes",
     "widgets",
     "widget_preferences",
+    "widget_catalog",
     "widget_rotations",
 ];
 

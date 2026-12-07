@@ -124,7 +124,7 @@ test('corner text uses a crisp canvas and countdown digits keep fixed positions'
    // the crisp words go up as a texture in the page; here they stay the canvas the test reads
    INK_GL:false,DPR:1,window:{devicePixelRatio:2},canvas:{style:{width:'540px',height:'960px'}},aspect:540/960,
    matchMedia:()=>({matches:false}),
-   document:{getElementById(){return {querySelector(){return {addEventListener(){}}}}},body:{appendChild(){}},createElement(){return {style:{},setAttribute(){},getContext(){return g}}}},
+   document:{getElementById(){return {addEventListener(){},querySelector(){return {addEventListener(){}}}}},body:{appendChild(){}},createElement(){return {style:{},setAttribute(){},getContext(){return g}}}},
    PAL:{white:0},tint(){},away(){},agentColor(){return 0},drawAgentMark(){},drawAgentGlyph(){},
    BI:{ready:0},hasIcon(){return false},drawIcon(){return false},WEATHER_ICONS:['sun','moon','partly','cloud','fog','rain','snow','storm'],drawWeatherIcon(g,icon,x,y){weatherIcons.push({x,y})},harvest(){return []},
    fillFrom(...args){particles.push(args.slice(0,2))},
@@ -245,23 +245,38 @@ test('notes retain their full body and wrap sentences, paragraphs, and long Unic
 });
 
 
-test('widget catalog includes inactive builtins, saved widgets, templates and preferences',()=>{
- const {catalog}=require('../widget-system.js');
+const catalogEntry = (id,name,category='Day & Weather') => ({id,name,category,description:'Description',provider:'Glass'});
+const builtinCatalog = [
+ catalogEntry('local/weather','Current Weather'),
+ catalogEntry('local/forecast','7-Day Forecast'),
+ catalogEntry('local/agenda','Agenda'),
+ catalogEntry('local/timer','Timers','Reminders'),
+ catalogEntry('local/notes','Notes','Reminders'),
+];
+test('catalog uses stable names and keeps previews, availability, and templates separate',()=>{
+ const {catalog,widgetTemplates}=require('../widget-system.js');
  const preferences={'local/timer':{pinned:true},'local/notes':{hidden:true}};
- const cards=catalog(state({preferences,external:[external('saved',{label:'Builds',value:'12'}),external('old',{expires_ms:now-1})]}),now);
- assert.deepEqual(cards.slice(0,4).map(c=>c.id),['local/timer','local/weather','local/notes','local/forecast']);
- assert.equal(cards[0].status,'Pinned');assert.equal(cards[2].status,'Hidden');
- assert(cards.slice(0,4).every(c=>c.example));
- assert(cards.some(c=>c.id==='sender/test/saved' && c.preview==='12' && !c.example));
- assert(!cards.some(c=>c.id==='sender/test/old'));
- assert(cards.every(c=>typeof c.description==='string' && c.description.length>0));
- for (const id of ['template/stat','template/countdown','template/list','template/progress','local/forecast','local/agenda']) assert(cards.some(c=>c.id===id),id);
- const live=catalog(state({notes:[{title:'For later',body:'A full note',from:'mirror'}],timers:[{ends_ms:now+60000,label:'Tea'}]}),now);
+ const sonos={...catalogEntry('sender/sonos/now','Now Playing','Media'),provider:'Sonos'};
+ const external=[{source:'sonos',id:'now',kind:'now_playing',title:'First track',expires_ms:now+10000}];
+ const input=state({catalog:[...builtinCatalog,sonos],preferences,external});
+ const cards=catalog(input,now);
+ assert.equal(cards.find(c=>c.id==='local/timer').status,'Pinned');
+ assert.equal(cards.find(c=>c.id==='local/notes').status,'Hidden');
+ assert(cards.filter(c=>c.id.startsWith('local/')).every(c=>c.example && !c.preview));
+ assert.equal(cards.at(-1).name,'Now Playing');
+ assert.equal(cards.at(-1).headline,'First track');
+ const changed=catalog({...input,external:[{...external[0],title:'Second track'}]},now);
+ assert.equal(changed.at(-1).name,'Now Playing');
+ assert.equal(changed.at(-1).headline,'Second track');
+ assert(catalog(input,now+11000).at(-1).example);
+ assert(cards.every(c=>!c.id.startsWith('template/')));
+ assert(widgetTemplates.some(t=>t.name==='Countdown'));
+ const live=catalog({...input,notes:[{title:'For later',body:'A full note',from:'mirror'}],
+   timers:[{ends_ms:now+60000,label:'Tea'}]},now);
  assert.equal(live.find(c=>c.id==='local/notes').detail,'A full note');
  assert.equal(live.find(c=>c.id==='local/timer').preview,'01:00');
  assert(!live.find(c=>c.id==='local/timer').example);
 });
-
 
 test('pinned weather survives a fresh page and honors explicit placement changes',()=>{
  const scheduler=new Scheduler();
@@ -295,6 +310,8 @@ test('display telemetry reports committed renderer slots and painted text, not s
    timersLive:[],notesLive:[{from:'h',level:'urgent',title:'Door'}],externalWidgets:[],
    skyNow:{temp:40,label:'clear',icon:'sun',wind:5,wind_dir:180,is_day:true,hours:[{label:'1 PM',temp:42,icon:'sun'},{label:'3 PM',temp:44,icon:'partly'}]},
    weatherWidgetUntil:now+10000,weatherNow:{temp:55,label:'Cloudy'},widgetPreferences:{'local/notes':{pinned:true}},
+   widgetCatalog:builtinCatalog,
+   widgetInputs:()=>state({catalog:builtinCatalog,notes:context.notesLive,sky:context.skyNow,weather:context.weatherNow,preferences:context.widgetPreferences}),
    widgetScheduler:{reasons:new Map([['local/notes','no free corner: weather (small) takes all four']])}};
  vm.createContext(context);
  // the type scale the widget text is drawn in
@@ -305,6 +322,7 @@ test('display telemetry reports committed renderer slots and painted text, not s
  assert.equal(report.probe,42);assert.equal(report.scene,'ambient');assert.equal(report.kiosk,true);
  assert.deepEqual(report.widgets.map(w=>w.id),['local/weather']);
  assert.equal(report.widgets[0].slot,'bottom-left');assert.equal(report.widgets[0].text[0].text,'55°');
+ assert.equal(report.widgets[0].name,'Current Weather');assert.equal(report.widgets[0].label,'Cloudy');
  // the scheduler's own reason, when it has one
  assert.equal(report.omitted.find(w=>w.id==='local/notes').reason,'no free corner: weather (small) takes all four');
  // issue #11: with a fresh sky feed the forecast must not report 'no current data'
@@ -538,7 +556,7 @@ test('with the week aboard, the board is seven days and the today corner keeps i
  const preset=new Scheduler().select(candidates(state({sky:{week:sky.week},sceneWidgets:{'local/forecast':'bottom-right'}}),now),now);
  assert.equal(preset[0].slot,'bottom-right');
  assert.deepEqual(preset[0].data.days,forecast.data.hours);
- const preview=require('../widget-system.js').catalog(state({sky:{week:sky.week}}),now).find(w=>w.id==='local/forecast');
+ const preview=require('../widget-system.js').catalog(state({catalog:builtinCatalog,sky:{week:sky.week}}),now).find(w=>w.id==='local/forecast');
  assert.equal(preview.preview,'45°');
  assert.equal(preview.example,false);
  // tomorrow's answer never wears today's name in the corner: the sky's current reading rides in

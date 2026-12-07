@@ -172,6 +172,13 @@ particles beside a corner widget and crisp beside a shelf widget's caption. Help
 
 Examples and full field limits are in [the sender skill](skills/mirror/SKILL.md).
 
+## Widget catalog
+
+The mirror drawer, settings remote, and voice lookup share a catalog keyed by widget ID.
+Catalog names describe the widget. Sender labels, track titles, headlines, and readings are
+display content. The drawer groups widgets by purpose and shows source, availability, and
+placement status separately. **New widget** opens the template examples.
+
 ## Checks
 
 Run `node --test tests/widget-system.test.cjs` for tier precedence, overflow fairness, stable

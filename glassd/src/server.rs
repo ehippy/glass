@@ -351,21 +351,8 @@ fn settings_owner(caller: &Caller) -> Result<(), Reply> {
 
 async fn settings_get(caller: Caller, State(st): State<AppState>) -> Result<Json<Value>, Reply> {
     settings_owner(&caller)?;
-    let mut widgets = serde_json::json!([
-        {"id":"local/weather","name":"Today's Weather"},{"id":"local/forecast","name":"7-Day Forecast"},
-        {"id":"local/agenda","name":"Agenda"},{"id":"local/timer","name":"Timer"},
-        {"id":"local/notes","name":"Notes"},
-        {"id":"local/video","name":"Video"}
-    ]);
-    for widget in st.widgets.all() {
-        let fields = serde_json::to_value(&widget).unwrap_or_default();
-        widgets.as_array_mut().unwrap().push(serde_json::json!({
-            "id":format!("sender/{}/{}",widget.source,widget.id),
-            "name":fields["label"].as_str().or_else(|| fields["title"].as_str()).unwrap_or(&widget.id)
-        }));
-    }
     Ok(Json(serde_json::json!({
-        "quiet_hours":st.hub.quiet_hours.get(),"widgets":widgets,"preferences":st.widgets.preferences(),
+        "quiet_hours":st.hub.quiet_hours.get(),"widgets":st.widgets.catalog(),"preferences":st.widgets.preferences(),
         "scenes":st.hub.scenes.list(),"scene_slots":crate::scenes::SLOTS,
         "holiday":crate::holiday::get().filter(|_| crate::plugin::registry().has("holiday")).map(|h| h.settings())
     })))
@@ -439,6 +426,7 @@ async fn scene_put(
     }
     Ok(match st.hub.scenes.save(&name, scene) {
         Ok(()) => {
+            st.widgets.publish_catalog();
             // Issue #14: an edit to the scene the mirror is showing lands live here too.
             if crate::scenes::scene_key(&name).ok().as_deref() == st.hub.scenes.running().as_deref() {
                 let _ = st.hub.scenes.run(&name, &st.hub);

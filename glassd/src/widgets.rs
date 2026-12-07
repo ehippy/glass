@@ -10,6 +10,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+const MAX_WIDGET_TTL_SECONDS: u64 = 7 * 86_400;
+pub const MAX_COUNTDOWN_SECONDS: u64 = 366 * 86_400;
+pub const COUNTDOWN_GRACE_SECONDS: u64 = 60;
+
 const SLOTS: [&str; 4] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 
 /// A widget's id as she'd say it: "sender/hermes/week-dinners" is "week dinners".
@@ -673,12 +677,29 @@ impl Widgets {
             return Err("source and id must be 1–40 ASCII letters, digits, hyphens or underscores".into());
         }
         let now = now_ms();
-        let expires =
-            n.expires_ms.unwrap_or_else(|| now.saturating_add(n.ttl.unwrap_or(3600).clamp(10, 604800) * 1000));
-        if expires <= now || expires > now + 604800000 {
-            return Err("expires_ms must be in the next seven days".into());
-        }
         validate(&mut n.content, now)?;
+        let (ttl_limit, default_expiry) = match &n.content {
+            Content::Countdown { ends_ms, .. } => (
+                MAX_COUNTDOWN_SECONDS + COUNTDOWN_GRACE_SECONDS,
+                if *ends_ms > now + MAX_WIDGET_TTL_SECONDS * 1000 {
+                    *ends_ms + COUNTDOWN_GRACE_SECONDS * 1000
+                } else {
+                    now + 3_600_000
+                },
+            ),
+            _ => (MAX_WIDGET_TTL_SECONDS, now + 3_600_000),
+        };
+        let expires = n.expires_ms.unwrap_or_else(|| match n.ttl {
+            Some(ttl) => now + ttl.clamp(10, ttl_limit) * 1000,
+            None => default_expiry,
+        });
+        if expires <= now || expires > now + ttl_limit * 1000 {
+            return Err(if ttl_limit == MAX_WIDGET_TTL_SECONDS {
+                "expires_ms must be in the next seven days".into()
+            } else {
+                "expires_ms must be in the next 366 days plus one minute".into()
+            });
+        }
         if let Some(icon) = &n.icon
             && !crate::icons::known(icon)
         {
@@ -774,8 +795,8 @@ fn validate(c: &mut Content, now: u64) -> Result<(), String> {
             label
         }
         Content::Countdown { ends_ms, label } => {
-            if *ends_ms <= now || *ends_ms > now + 604800000 {
-                return Err("ends_ms must be in the next seven days".into());
+            if *ends_ms <= now || *ends_ms > now + MAX_COUNTDOWN_SECONDS * 1000 {
+                return Err("ends_ms must be in the next 366 days".into());
             }
             label
         }
@@ -970,6 +991,35 @@ mod tests {
         assert!(s.put("test", "old", expired).is_err());
         let _ = std::fs::remove_file(&s.path);
     }
+    #[test]
+    fn long_countdowns_survive_reload_and_keep_their_own_expiry_limit() {
+        let s = store();
+        let now = now_ms();
+        let ends = now + 19 * 86_400_000;
+        let countdown = |ends_ms| json!({"kind":"countdown","label":"Christmas","ends_ms":ends_ms});
+        let saved = s.put("test", "christmas", serde_json::from_value(countdown(ends)).unwrap()).unwrap();
+        assert_eq!(saved.expires_ms, ends + COUNTDOWN_GRACE_SECONDS * 1000);
+        let restored = Widgets::new(Hub::new(), s.path.clone());
+        let stored = &restored.list("test")[0];
+        assert!(matches!(stored.content, Content::Countdown { ends_ms, .. } if ends_ms == ends));
+        assert_eq!(stored.expires_ms, saved.expires_ms);
+
+        let mut next_year = countdown(now + MAX_COUNTDOWN_SECONDS * 1000);
+        next_year["ttl"] = (MAX_COUNTDOWN_SECONDS + COUNTDOWN_GRACE_SECONDS).into();
+        assert!(s.put("test", "next-year", serde_json::from_value(next_year).unwrap()).is_ok());
+
+        let mut short = countdown(now + 60_000);
+        short["expires_ms"] = (now + 120_000).into();
+        let short = s.put("test", "short", serde_json::from_value(short).unwrap()).unwrap();
+        assert_eq!(short.expires_ms, now + 120_000);
+
+        let over_limit = countdown(now + (MAX_COUNTDOWN_SECONDS + 60) * 1000);
+        assert!(s.put("test", "too-far", serde_json::from_value(over_limit).unwrap()).is_err());
+        let stat = json!({"kind":"stat","value":"42","label":"Reading","expires_ms":ends});
+        assert!(s.put("test", "stat", serde_json::from_value(stat).unwrap()).is_err());
+        let _ = std::fs::remove_file(&s.path);
+    }
+
     #[test]
     fn pin_preferences_persist_and_replay_without_changing_records() {
         let s = store();

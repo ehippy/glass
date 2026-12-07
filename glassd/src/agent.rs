@@ -375,7 +375,7 @@ fn core_specs() -> Value {
                 "source":{"type":"string"},"id":{"type":"string"},
                 "kind":{"type":"string","enum":["stat","countdown","list","checklist","progress"]},
                 "value":{"type":"string"},"label":{"type":"string"},
-                "seconds":{"type":"number"},"ttl":{"type":"integer"},
+                "seconds":{"type":"number","minimum":1,"maximum":crate::widgets::MAX_COUNTDOWN_SECONDS},"ttl":{"type":"integer"},
                 "items":{"type":"array","description":"list: [{text, value?}]; checklist: [{text, ok}]","items":{"type":"object"}},
                 "percent":{"type":"number","description":"progress, 0 to 100"},
                 "icon":{"type":"string","description":"optional Bootstrap Icons name, e.g. cart, thermometer-half, list-check"},
@@ -1088,14 +1088,15 @@ impl Tools {
                 let id = args["id"].as_str().unwrap_or_default();
                 let mut body = args.clone();
                 if body["kind"] == "countdown" {
-                    let Some(seconds) =
-                        body["seconds"].as_f64().filter(|s| s.is_finite() && *s >= 1.0 && *s <= 604800.0)
+                    let limit = crate::widgets::MAX_COUNTDOWN_SECONDS;
+                    let Some(seconds) = body["seconds"].as_f64().filter(|s| (1.0..=limit as f64).contains(s))
                     else {
-                        return "error: seconds must be 1 to 604800".into();
+                        return format!("error: seconds must be 1 to {limit} (366 days)");
                     };
-                    body["ends_ms"] = (crate::clock::now_ms() + (seconds * 1000.0) as u64).into();
-                    if body.get("ttl").is_none() {
-                        body["ttl"] = ((seconds as u64 + 60).min(604800)).into();
+                    let ends = crate::clock::now_ms() + (seconds * 1000.0) as u64;
+                    body["ends_ms"] = ends.into();
+                    if body.get("ttl").is_none() && body.get("expires_ms").is_none() {
+                        body["expires_ms"] = (ends + crate::widgets::COUNTDOWN_GRACE_SECONDS * 1000).into();
                     }
                 }
                 match serde_json::from_value(body)

@@ -170,8 +170,9 @@ curl -s -X DELETE "$GLASS_URL/api/widgets/claude/builds" -H "Authorization: Bear
 PUT creates or replaces one record; GET reads one or lists a source; DELETE removes one.
 Source and id: 1–40 ASCII letters, digits, underscores or hyphens. Stat values are strings,
 limited to 12 characters; labels to 24. TTL defaults to one hour, clamped to 10 seconds–7 days.
-Alternatively set absolute `expires_ms` in the next seven days. Countdown `ends_ms` must also
-be in the next seven days. Priority is 0–10 (default 0), used within a tier. Maximum
+Alternatively set absolute `expires_ms` in the next seven days. Countdowns support deadlines
+up to 366 days away and may expire up to one minute beyond that limit. A countdown more than
+seven days away defaults to expiring one minute after its deadline if neither expiry field is set. Priority is 0–10 (default 0), used within a tier. Maximum
 4 widgets per source and 32 total. State survives daemon restarts and page reloads.
 
 MQTT: publish retained JSON to `axon/glass/widgets/<source>/<id>` with these fields plus

@@ -139,3 +139,24 @@ jobs:
         working-directory: glassd
         continue-on-error: true
         run: cargo install cargo-audit --locked --quiet && cargo audit
+
+  household:
+    name: tell the household's release build
+    # main moved and is green: ask a household repo (household.md) to build a release of it. Off
+    # unless the repo variable HOUSEHOLD_REPO and the secret HOUSEHOLD_DISPATCH_TOKEN are set; the
+    # token can only write to that one repo. Runs on push to main only, never for a pull request.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.HOUSEHOLD_REPO != ''
+    needs: [glassd, page, configs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: repository_dispatch
+        env:
+          GH_TOKEN: ${{ secrets.HOUSEHOLD_DISPATCH_TOKEN }}
+          REPO: ${{ vars.HOUSEHOLD_REPO }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "no HOUSEHOLD_DISPATCH_TOKEN secret; the household's own schedule will pick this up"
+            exit 0
+          fi
+          gh api "repos/$REPO/dispatches" -f event_type=glass-main -f "client_payload[sha]=$GITHUB_SHA"

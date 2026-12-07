@@ -69,7 +69,7 @@ pub fn init(cfg: &config::Video, hub: Hub) {
 /// Which mpv is the latest, so an older one's exit doesn't undo a newer one's `mpv_before`.
 static MPV_GEN: AtomicU64 = AtomicU64::new(0);
 
-async fn run_shell(command: &str) {
+pub(crate) async fn run_shell(command: &str) {
     if command.trim().is_empty() {
         return;
     }
@@ -112,6 +112,14 @@ pub fn active() -> bool {
 /// A video is playing in the page (not mpv), so it has a widget to place.
 pub fn in_page() -> bool {
     get().is_some_and(|v| v.state.lock().unwrap().page.is_some())
+}
+
+/// mpv itself is up (not a video inside the page): it, and only it besides a web window, holds the
+/// panel turned for full screen, so the web window must not hand the panel back while it plays.
+pub fn mpv_up() -> bool {
+    get().is_some_and(|v| {
+        v.state.lock().unwrap().child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    })
 }
 
 /// The page's video as a widget: placed and sized like any other.

@@ -167,7 +167,8 @@ strip_prefix = ""           # taken off the front of a path first (Synology: "/v
 volume = 70
 duck_volume = 20            # while she listens and talks
 # The panel is landscape and the page turns itself (page/turned.html, ~/bin/glass-kiosk). mpv
-# can turn its picture but not its subtitles, so while it plays the panel is turned instead.
+# can turn its picture but not its subtitles, and a site in the full-screen web window turns
+# itself for a monitor and never for the glass, so while either covers the screen the panel is turned instead.
 mpv_before = "wlr-randr --output HDMI-A-1 --transform 90"
 mpv_after = "wlr-randr --output HDMI-A-1 --transform normal"
 

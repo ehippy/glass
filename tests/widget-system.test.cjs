@@ -487,6 +487,37 @@ test('the outside temperature shows once: the forecast leads with now, no second
  const folded=candidates(state({scene:'clock',sky}),now).find(w=>w.id==='local/forecast');
  assert.equal(folded.kind,'stat');assert.equal(folded.data.value,'39°');assert.equal(folded.data.label,'Overcast');
 });
+test('with the week aboard, the board is seven days and the today corner keeps its place',()=>{
+ const sky={temp:39,label:'overcast',icon:'cloud',hours:[{label:'7 AM',temp:38,icon:'cloud'}],
+  week:[{day:'Today',hi:45,icon:'partly'},{day:'Tomorrow',date:'2026-12-07',hi:38,icon:'rain'},
+        {day:'Tue',hi:41,icon:'sun'},{day:'Wed',hi:44,icon:'sun'},{day:'Thu',hi:39,icon:'cloud'},
+        {day:'Fri',hi:36,icon:'snow'},{day:'Sat',hi:42,icon:'partly'},{day:'Sun',hi:47,icon:'sun'}]};
+ const list=candidates(state({sky,weather:{temp:39,label:'Overcast',icon:'cloud'},weatherUntil:now+50000}),now);
+ const forecast=list.find(w=>w.id==='local/forecast');
+ assert.equal(forecast.data.label,'7-Day');
+ // column two says its weekday: every label fits a ~70 px column in the detail role
+ assert.deepEqual(forecast.data.hours.map(h=>h.label),['Today','Mon','Tue','Wed','Thu','Fri','Sat']);
+ assert.equal(forecast.data.hours[0].temp,45);
+ // a row with no date still fits, as the spoken-short Tmrw
+ const undated={...sky,week:sky.week.map(d=>({...d,date:undefined}))};
+ assert.equal(candidates(state({sky:undated}),now).find(w=>w.id==='local/forecast').data.hours[1].label,'Tmrw');
+ // the shelf fits all seven: the page's forecastCols divides the 488 px shelf by 69
+ assert(require('fs').readFileSync(__dirname+'/../page/widgets.js','utf8').includes('b.w / 69'));
+ // a days board does not claim the Now slot, so the today corner is not suppressed
+ assert(list.some(w=>w.id==='local/weather'));
+ // folded into a corner: still what it's like out right now, not today's high
+ const folded=candidates(state({scene:'clock',sky}),now).find(w=>w.id==='local/forecast');
+ assert.equal(folded.kind,'stat');assert.equal(folded.data.value,'39°');assert.equal(folded.data.label,'Overcast');
+ // a live today corner plus a folded board would be the same card twice: the corner yields
+ const s=new Scheduler();
+ const shown=s.select(candidates(state({scene:'clock',sky,weather:{temp:39,label:'Overcast',icon:'cloud'},weatherUntil:now+50000}),now),now);
+ assert.equal(shown.filter(w=>w.kind==='stat'&&w.data.value==='39°').length,1);
+ assert(!shown.some(w=>w.id==='local/weather'));
+ assert.equal(shown.find(w=>w.id==='local/forecast').kind,'stat');
+ // tomorrow's answer never wears today's name in the corner: the sky's current reading rides in
+ const tmr=candidates(state({sky,weather:{temp:51,label:'Rain likely',icon:'rain',when:'tomorrow'},weatherUntil:now+50000}),now).find(w=>w.id==='local/weather');
+ assert.equal(tmr.data.value,'39°');assert.equal(tmr.data.label,'Overcast');
+});
 test('a folded checklist names what is next, however long; all done it counts',()=>{
  const all=smallForm('checklist',{label:'Doors',items:[{text:'Front',ok:true},{text:'Back',ok:true}]});
  assert.equal(all.kind,'stat');assert.equal(all.data.value,'2/2');

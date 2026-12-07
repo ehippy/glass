@@ -10,6 +10,9 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-06
+- The weather is two widgets with two honest names: a Today's weather corner, and a seven-day forecast — and the forecast board now really shows seven days at rest, Today first, instead of an hours strip
+
 ## 2026-12-04
 - Say "show what you're doing" and a debug widget shows what she heard, each tool she uses, and what she said, as it happens in small type, so more of it fits
 - Asking what she can see now looks through the camera and describes the room

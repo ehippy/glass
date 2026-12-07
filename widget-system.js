@@ -41,7 +41,10 @@
     // a stat with a picture (a game's cover): the cover beside its name, the number under it
     if (kind === 'stat' && d.art) return {kind:'message', data:{headline:String(d.label || d.value), caption:String(d.value).toUpperCase(), art:d.art, state:'idle', source:''}};
     if (['stat','countdown','message','video'].includes(kind)) return {kind, data:d};
-    // the forecast folded: what it's like out right now
+    // the forecast folded: what it's like out right now (with days on the board, the
+    // ride-along 'now' is the only place that still knows); older hour shapes still work
+    if (kind === 'forecast' && d.now)
+      return {kind:'stat', data:{value:`${d.now.temp}°`, label:d.now.label ? d.now.label[0].toUpperCase() + d.now.label.slice(1) : 'Outside', icon:d.now.icon}};
     if (kind === 'forecast' && d.hours.length)
       return {kind:'stat', data:{value:`${d.hours[0].temp}°`, label:d.hours[0].label === 'Now' ? (d.sky ? d.sky[0].toUpperCase() + d.sky.slice(1) : 'Outside') : d.hours[0].label, icon:d.hours[0].icon}};
     if (kind === 'list' && d.items.length){
@@ -123,13 +126,31 @@
       add('local/timer', 'countdown', t.ends_ms - now <= 60000 ? 'attention' : 'activity', 'top-left',
         {value:countdownText(t.ends_ms, now), label:t.label, more:timers.length - 2}, {pinned:true, deadline:t.ends_ms});
     }
-    // the forecast leads with now, so while it's around a separate weather corner says it twice;
-    // unless the household pinned it, which always wins
-    const forecastHours = (s.sky && s.sky.hours) || [];
+    // the seven-day board draws days, not the current hour, so the today corner keeps its
+    // place; only the hours fallback (older states) starts with a Now column, and then a
+    // separate weather corner would say it twice — unless the household pinned it, which always wins
+    const skyHours = (s.sky && s.sky.hours) || [];
+    // '7' means seven columns on the shelf's ~70 px each: a detail role never grows, and
+    // "Tomorrow" at 14 px only barely fits — so column two speaks its weekday when it can
+    const skyWeek = ((s.sky && s.sky.week) || []).map(d => {
+      let label = d.day;
+      if (label === 'Tomorrow'){
+        const dt = d.date ? new Date(d.date + 'T12:00:00') : null;
+        label = dt && !Number.isNaN(dt.getTime()) ? dt.toLocaleDateString('en-GB', {weekday:'short'}) : 'Tmrw';
+      }
+      return {label, temp:d.hi, icon:d.icon};
+    });
+    const boardShowsNow = skyHours.length > 0 && skyWeek.length === 0;
     const weatherPinned = !!prefs['local/weather']?.pinned;
-    if (s.weather && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !forecastHours.length)){
+    // "weather tomorrow" answers with tomorrow's high — it must never sit in the corner
+    // wearing today's name; the sky's current reading rides in instead, if there is one
+    const today = s.weather && s.weather.when === 'tomorrow'
+      ? (Number.isFinite(s.sky?.temp)
+        ? {temp:Math.round(s.sky.temp), label:(s.sky.label || 'outside').replace(/^./, c=>c.toUpperCase()), icon:s.sky.icon} : null)
+      : s.weather;
+    if (today && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !boardShowsNow)){
       add('local/weather', 'stat', 'ambient', 'top-right',
-        {value:`${s.weather.temp}°`, label:s.weather.label, icon:s.weather.icon});
+        {value:`${today.temp}°`, label:today.label, icon:today.icon});
     }
     // The inbox already orders by urgency. Delivery (speech/chimes) stays with the daemon.
     const notes = s.notes.filter(n => !n.expires_ms || n.expires_ms > now);
@@ -144,13 +165,16 @@
         source:n.from, state:n.level === 'urgent' ? 'error' : n.level === 'notice' ? 'running' : 'idle',
       }, {pinned:n.level !== 'info', size:long ? 'wide' : 'medium'});
     }
-    // now and the next few hours, across the shelf (from glassd's sky report): the one place the
-    // outside temperature lives, so nothing else needs to repeat it
-    const hours = forecastHours;
+    // the week across the shelf (from glassd's sky report): the one place the outside
+    // temperature lives, so nothing else needs to repeat it
     // (the weather scene is the forecast, full size)
-    if (hours.length && s.scene !== 'weather' && s.scene !== 'weather_week'){
+    if (skyHours.length && s.scene !== 'weather' && s.scene !== 'weather_week'){
       const nowCol = Number.isFinite(s.sky.temp) ? [{label:'Now', temp:s.sky.temp, icon:s.sky.icon}] : [];
-      add('local/forecast', 'forecast', 'ambient', 'top-right', {label:'Forecast', sky:s.sky.label || '', hours:[...nowCol, ...hours].slice(0, 6)});
+      // the board IS the seven days: each column is a day (Today first), its high and its icon;
+      // the hour strip stays as the fallback shape in case a state carries only that.
+      // 'now' rides along so the folded corner form can still tell what it's like out right now
+      const now = Number.isFinite(s.sky.temp) ? {temp:Math.round(s.sky.temp), label:s.sky.label || '', icon:s.sky.icon} : null;
+      add('local/forecast', 'forecast', 'ambient', 'top-right', {label:'7-Day', sky:s.sky.label || '', now, hours:(skyWeek.length ? skyWeek : [...nowCol, ...skyHours]).slice(0, 7)});
     }
     // what's left of today's calendar
     const events = (s.agenda || []).filter(e => (e.end_ms || e.start_ms) > now).sort((a,b) => a.start_ms - b.start_ms);
@@ -230,7 +254,7 @@
       'local/timer': 'See how much time is left without asking.',
       'local/weather': 'Check the conditions before heading out.',
       'local/notes': 'Keep reminders and messages in sight.',
-      'local/forecast': 'See how the weather will change today.',
+      'local/forecast': 'See the week ahead at a glance.',
       'local/agenda': 'See what’s coming up on your calendar.',
       'local/network': 'Spot connection problems as they happen.',
       'template/stat': 'Keep a number or short status in view.',
@@ -264,9 +288,9 @@
     const hour = s.sky && s.sky.hours && s.sky.hours[0], event = (s.agenda || []).find(e => (e.end_ms || e.start_ms) > now);
     return [
       card('local/timer','Timer',timer ? countdownText(timer.ends_ms,now) : '05:00',timer ? timer.label : 'Appears when you set a timer','Set a timer for 5 minutes',!timer),
-      card('local/weather','Weather',s.weather ? `${s.weather.temp}°` : '72°',s.weather ? s.weather.label : 'Forecast at a glance','Show the weather',!s.weather),
+      card('local/weather','Today\'s Weather',s.weather ? `${s.weather.temp}°` : '72°',s.weather ? s.weather.label : 'Conditions right now','Pin today\'s weather',!s.weather),
       card('local/notes','Notes',note ? note.title : 'A note for later',note ? note.body || note.from : 'Messages from you and your agents','Leave a note that…',!note),
-      card('local/forecast','Forecast',hour ? `${hour.temp}°` : '58°','The next 12 hours, while resting','Show the forecast',!hour),
+      card('local/forecast','7-Day Forecast',hour ? `${hour.temp}°` : '58°','Seven days across the shelf or full screen','Show the seven day forecast',!hour),
       card('local/agenda','Agenda',event ? event.title : 'Standup','Today, from your calendar link','Show my agenda',!event),
       card('local/network','Network',(s.network || [])[0]?.title || 'Offline','Appears only when the network has a problem','Is the network okay?',!(s.network || []).length),
       ...s.external.filter(w=>!(w.source === 'axon' && w.id === 'activity') && w.expires_ms>now && EXTERNAL_KINDS.includes(w.kind)).map(w=>card(`sender/${w.source}/${w.id}`,w.label || w.title,externalPreview(w,now),w.source,`Hide ${w.label || w.title}`,false,senderDescriptions[`${w.source}/${w.id}`] || kindDescriptions[w.kind])),
@@ -339,6 +363,12 @@
       return out;
     });
   }
+  // A folded forecast board is a corner of what-it's-like-out-right-now — which is exactly
+  // what the today corner is. One of them goes: the board keeps its corner, the today card
+  // yields, unless the household pinned it, which always wins.
+  const dedupeFolded = placed => placed.some(w => w.id === 'local/forecast' && w.size === 'small')
+    ? placed.filter(w => w.id !== 'local/weather' || w.pinned)
+    : placed;
   class Scheduler {
     constructor(){ this.slots = new Map(); this.shelf = new Map(); this.rotation = new Map(); this.cornerCycles = new Map(); this.reasons = new Map(); }
     rotateCorners(items, now, rules){
@@ -412,7 +442,15 @@
         const full = `no free corner: ${taking(inCorners, 'all four')}`;
         this.reasons.set(w.id, this.reasons.has(w.id) ? `${this.reasons.get(w.id)}, and ${full}` : full);
       }
-      return [...this.corners(inCorners), ...inCenter.map(w => ({...w, slot:CENTER})), ...this.placeShelf(onShelf)];
+      const placed = [
+        ...this.corners(inCorners),
+        ...inCenter.map(w => ({...w, slot:CENTER})),
+        ...this.placeShelf(onShelf)
+      ];
+      if (placed.some(w => w.id === 'local/forecast' && w.size === 'small')
+        && placed.some(w => w.id === 'local/weather' && !w.pinned))
+        this.reasons.set('local/weather', 'the folded forecast already shows it in a corner');
+      return dedupeFolded(placed);
     }
     // Chooses what fits in `capacity` (corners: 1 each; shelf: medium 1, large 2), by tier, pins
     // first, then rotating the rest every dwell. A large widget with only half the shelf left

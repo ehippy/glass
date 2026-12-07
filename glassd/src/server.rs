@@ -352,7 +352,7 @@ fn settings_owner(caller: &Caller) -> Result<(), Reply> {
 async fn settings_get(caller: Caller, State(st): State<AppState>) -> Result<Json<Value>, Reply> {
     settings_owner(&caller)?;
     let mut widgets = serde_json::json!([
-        {"id":"local/weather","name":"Weather"},{"id":"local/forecast","name":"Forecast"},
+        {"id":"local/weather","name":"Today's Weather"},{"id":"local/forecast","name":"7-Day Forecast"},
         {"id":"local/agenda","name":"Agenda"},{"id":"local/timer","name":"Timer"},
         {"id":"local/notes","name":"Notes"},
         {"id":"local/video","name":"Video"}

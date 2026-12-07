@@ -308,7 +308,7 @@ function npLayout(b, d){
 }
 // how many pages each plain list took when last drawn (see paintBox), so a paged one redraws on time
 const listPages = new Map(), LIST_PAGE_MS = 14000;
-const forecastCols = (b, hours) => Math.min(hours.length, Math.max(2, Math.floor(b.w / 78)));
+const forecastCols = (b, hours) => Math.min(hours.length, Math.max(2, Math.floor(b.w / 69)));
 function meterArc(b){
   const r = Math.min(b.h * 0.36, b.w * 0.34);
   return {cx:b.x + b.w / 2, cy:b.y + b.h * 0.60, r, a0:Math.PI * 0.80, sweep:Math.PI * 1.40};
@@ -678,8 +678,13 @@ function paintBox(g, w, geo, paint){
     const cols = forecastCols(b, d.hours), cw = b.w / cols;
     d.hours.slice(0, cols).forEach((h, k) => {
       const cx = b.x + cw * (k + 0.5);
-      set('detail', '#9a9a9a', 'center'); paint(h.label, cx, b.y + 16);
-      set('value', '#f5f5f5', 'center'); paint(`${h.temp}°`, cx, b.y + 146);
+      set('detail', '#9a9a9a', 'center'); paint(fitText(g, h.label, 'detail', cw - 6), cx, b.y + 16);
+      // a temperature is never cut: past the value role's usual floor if need be
+      set('value', '#f5f5f5', 'center');
+      let size = TYPE.value.size;
+      type(g, 'value', size);
+      while (size > 26 && g.measureText(`${h.temp}°`).width > cw - 3) type(g, 'value', --size);
+      paint(`${h.temp}°`, cx, b.y + 146);
     });
     return;
   }

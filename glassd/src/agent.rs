@@ -332,7 +332,7 @@ fn core_specs() -> Value {
             },"required":["mode"]}
         }},
         {"type":"function","function":{
-            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today), local/forecast (the multi-day board), local/notes. Not for pinning or sizing on the resting screen: that's configure_widget.",
+            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today's weather), local/forecast (the seven-day forecast), local/notes. Not for pinning or sizing on the resting screen: that's configure_widget.",
             "parameters":{"type":"object","properties":{"target":{"type":"string"}},"required":["target"]}
         }},
         {"type":"function","function":{
@@ -2293,6 +2293,63 @@ mod tests {
         }
         for said in ["hide the debug widget", "stop showing what you're doing"] {
             assert_eq!(action(said), "hide", "{said:?}");
+        }
+    }
+
+    #[test]
+    fn pinning_either_weather_widget_never_hops_the_model() {
+        let rules: Rules = toml::from_str(include_str!("../rules.toml")).unwrap();
+        for (said, target) in [
+            ("pin today's weather", "local/weather"),
+            ("pin the forecast", "local/forecast"),
+            ("pin the seven day forecast", "local/forecast"),
+            ("pin the weather forecast", "local/forecast"),
+            ("add the forecast widget", "local/forecast"),
+        ] {
+            let rule = match_rule(&rules.rules, &w(said)).unwrap_or_else(|| panic!("{said:?} matched no rule"));
+            assert_eq!(rule.tool.as_deref(), Some("configure_widget"), "{said:?}");
+            assert_eq!(rule.args.as_ref().and_then(|a| a["target"].as_str()), Some(target), "{said:?}");
+        }
+        // guards (#23, #26): a negation or a named place leaves the path, so the
+        // model or the corner parser answers instead of a silent half-right pin
+        for said in [
+            "don't pin the forecast",
+            "never pin the forecast",
+            "pin the forecast top left",
+            "pin the forecast to center",
+            "pin the forecast and agenda",
+            "don't pin today's weather",
+        ] {
+            if let Some(rule) = match_rule(&rules.rules, &w(said)) {
+                let acted = rule.args.as_ref().and_then(|a| a["target"].as_str()).unwrap_or_default();
+                assert!(!["local/weather", "local/forecast"].contains(&acted), "{said:?} acted on {acted}");
+            }
+        }
+        // "today's weather" unpins too, and a negated pin never reads the question aloud
+        let mut rule = match_rule(&rules.rules, &w("unpin today's weather")).expect("unpin today's weather matched no rule");
+        assert_eq!(rule.args.as_ref().and_then(|a| a["target"].as_str()), Some("local/weather"));
+        assert_eq!(rule.args.as_ref().and_then(|a| a["action"].as_str()), Some("unpin"));
+        rule = match_rule(&rules.rules, &w("unpin the weather forecast")).expect("unpin the weather forecast matched no rule");
+        assert_eq!(rule.args.as_ref().and_then(|a| a["target"].as_str()), Some("local/forecast"));
+        assert_eq!(rule.args.as_ref().and_then(|a| a["action"].as_str()), Some("unpin"));
+        for said in ["don't pin weather", "do not pin the weather"] {
+            let tool = match_rule(&rules.rules, &w(said)).and_then(|r| r.tool.as_deref());
+            assert_ne!(tool, Some("get_weather"), "{said:?} read the weather aloud");
+            assert_ne!(tool, Some("configure_widget"), "{said:?} pinned anyway");
+        }
+        // a question stays a question: showing is not silently pinning
+        assert_ne!(
+            match_rule(&rules.rules, &w("show today's weather")).and_then(|r| r.tool.as_deref()),
+            Some("configure_widget"),
+            "show today's weather pinned instead of answering"
+        );
+        // and pinning still never lands on the question rule (#12's lesson, seven-day forms)
+        for said in ["close the seven day forecast", "hide the seven day forecast", "dismiss the seven day forecast"] {
+            assert_ne!(
+                match_rule(&rules.rules, &w(said)).and_then(|r| r.tool.as_deref()),
+                Some("get_weather"),
+                "{said:?}"
+            );
         }
     }
 

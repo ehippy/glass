@@ -367,9 +367,8 @@ impl Web {
                 "--disable-notifications",
                 // and the desktop's own camera dialog (the portal) is never asked: it outlives the window
                 "--disable-features=WebRtcPipeWireCamera",
-                // black reads as glass: sites in their dark look, and the rest darkened
-                "--force-dark-mode",
-                "--enable-features=WebContentsForceDark",
+                // sites show in the look the site chose: no forcing a scheme here, the way
+                // framed pages (in the mirror's own browser) already leave it alone
                 "--remote-debugging-address=127.0.0.1",
             ])
             .arg(format!("--remote-debugging-port={}", self.cfg.debug_port))

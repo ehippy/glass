@@ -12,6 +12,7 @@ when it changes something he can notice or ask about.
 
 ## 2026-12-07
 - Full-screen web sites now come up turned for the glass: "show me the Times" reads upright, the way videos already did, and the panel straightens itself back when the page closes
+- Full-screen sites show in the look the site chose: the glass no longer forces them dark, so the Times is light again
 
 ## 2026-12-06
 - The weather is two widgets with two honest names: a Today's weather corner, and a seven-day forecast — and the forecast board now really shows seven days at rest, Today first, instead of an hours strip

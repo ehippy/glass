@@ -374,6 +374,10 @@ impl Web {
                 "--disable-notifications",
                 // and the desktop's own camera dialog (the portal) is never asked: it outlives the window
                 "--disable-features=WebRtcPipeWireCamera",
+                // the mirror's browser speaks the compositor's own language: without this a window
+                // asked for before any X server shows up (early boot, restarted session) picks X11,
+                // finds none, and dies seconds after opening
+                "--ozone-platform=wayland",
                 // black reads as glass: sites that offer a dark look use it, the rest stay as designed
                 "--force-dark-mode",
                 "--remote-debugging-address=127.0.0.1",

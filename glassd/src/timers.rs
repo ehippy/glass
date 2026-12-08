@@ -215,7 +215,7 @@ fn unit(w: &str) -> Option<f64> {
     }
 }
 
-fn number(w: &str) -> Option<f64> {
+pub fn number(w: &str) -> Option<f64> {
     if let Ok(n) = w.parse::<f64>() {
         return Some(n);
     }

@@ -458,6 +458,12 @@ test('household size preferences override, and the agenda lists what is left of 
  assert.equal(today.data.items[0].value,'All day');
  assert.equal(candidates(state({agenda:[{title:'Soon',start_ms:now+5*60000,end_ms:now+3600000}]}),now)[0].tier,'activity');
 });
+test('the catalog never shows tomorrow\'s high as today\'s weather',()=>{
+ const card=s=>require('../widget-system.js').catalog(state({catalog:builtinCatalog,weather:{when:'tomorrow',temp:71,label:'Sunny'},...s}),now).find(w=>w.id==='local/weather');
+ const live=card({sky:{temp:39.4,label:'overcast',icon:'cloud'}});
+ assert.equal(live.preview,'39°');assert.equal(live.detail,'Overcast');
+ assert(card({sky:null}).example,'no current reading: an example, not tomorrow');
+});
 test('the agenda reaches into the days ahead once glassd numbers them',()=>{
  const agenda=[{title:'Standup',start_ms:now+20*60000,end_ms:now+35*60000,day:0},
    {title:'Dentist',start_ms:now+26*3600000,end_ms:now+27*3600000,day:1,weekday:'Tue'},

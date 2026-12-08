@@ -144,11 +144,46 @@ pub fn overheard_text(text: &str) -> String {
     format!(
         "[Overheard by the mirror's microphone a few seconds after the mirror last spoke. Nobody said \
          the mirror's name, so it may be people in the room talking to each other, someone on the \
-         phone, the TV, or someone thinking out loud. If it could be a reply to what you just said, \
-         or a question or request for you, it's for you: answer normally. Only if it's plainly \
-         about something else, between other people, reply with exactly [not for me] and nothing \
-         else.]\n\n{text:?}"
+         phone, the TV, or someone thinking out loud. It's for you if it answers or follows up on \
+         what you just said, or asks for something you do: then answer normally. Someone's news \
+         about their day, work, health or family that doesn't follow from what you said is people \
+         talking to each other, even good news it would be nice to react to. For that, and \
+         whenever you can't tell, reply with exactly [not for me] and nothing else. Never repeat, \
+         explain or ask about something personal you overheard.]\n\n{text:?}"
     )
+}
+
+/// The words themselves from a message, and whether they were overheard (`overheard_text`).
+fn heard_words(content: &str) -> (String, bool) {
+    match content.strip_prefix("[Overheard by the mirror").and_then(|c| c.split_once("]\n\n")) {
+        Some((_, quoted)) => (serde_json::from_str(quoted).unwrap_or_else(|_| quoted.trim_matches('"').into()), true),
+        None => (content.to_string(), false),
+    }
+}
+
+/// Marks a turn's messages as overheard, for `forget_overheard`. Never sent to the model.
+const OVERHEARD: &str = "overheard";
+
+fn mark_overheard(messages: &mut [Value]) {
+    for m in messages {
+        m[OVERHEARD] = true.into();
+    }
+}
+
+/// A new conversation starts without what was said near her in the last one: follow-ups make sense
+/// while it lasts, but room talk shouldn't come up again hours later.
+fn forget_overheard(history: &mut Vec<Value>) {
+    history.retain(|m| m[OVERHEARD] != true);
+}
+
+/// The history as the model gets it.
+fn for_model(history: &[Value]) -> impl Iterator<Item = Value> + '_ {
+    history.iter().cloned().map(|mut m| {
+        if let Some(m) = m.as_object_mut() {
+            m.remove(OVERHEARD);
+        }
+        m
+    })
 }
 
 pub enum VadEvent {
@@ -423,6 +458,8 @@ struct Session {
     held: Option<(String, bool, Instant)>,
     /// Something was actually said to her since she woke (else she rests without a word).
     exchanged: bool,
+    /// How long the turn's words took to transcribe, for the turn log.
+    stt_ms: Option<u64>,
     /// Where she rested before the wake word woke her, to go back to if nothing comes of it.
     woken_from: Option<Mode>,
     /// The wake word model that last fired, its score and when: logged with the turn it started.
@@ -510,6 +547,7 @@ pub async fn run(
         called: false,
         held: None,
         exchanged: false,
+        stt_ms: None,
         woken_from: None,
         woke_by: None,
     };
@@ -840,6 +878,7 @@ impl Session {
                 return;
             }
         };
+        let stt_ms = t0.elapsed().as_millis() as u64;
         let text = strip_noise(&text);
         // Whisper wrote her name but the detector never fired: a miss, labelled by the transcript.
         // Its audio is the most useful clip there is for retraining the model.
@@ -881,6 +920,7 @@ impl Session {
         if !awake && !heard_wake && !text.is_empty() && self.view_command(&text) {
             tracing::info!("heard (view command): {text}");
             self.begin_turn(&text, "voice, view command");
+            self.stt_ms = Some(stt_ms);
             self.handle(text, false).await;
             return;
         }
@@ -910,6 +950,7 @@ impl Session {
         }
         tracing::info!("heard: {text} ({:.1}s)", t0.elapsed().as_secs_f32());
         self.begin_turn(&text, if heard_wake { "voice" } else { "voice, no wake word" });
+        self.stt_ms = Some(stt_ms);
         self.handle(text, !heard_wake).await;
     }
 
@@ -946,6 +987,9 @@ impl Session {
         let mut rule = agent::Rule { phrases: vec![phrase.clone()], ..Default::default() };
         if agent::closes_view(said) && self.can_dismiss_view() {
             rule.tool = Some("dismiss_screen".into());
+        } else if let Some(level) = agent::volume_level(said) {
+            rule.tool = Some("volume".into());
+            rule.args = Some(json!({"action": "set", "level": level}));
         } else if phrase == "turn on"
             && (self.hub.is_off() || self.rest == Mode::Off || first_turn && self.woken_from == Some(Mode::Off))
         {
@@ -998,6 +1042,9 @@ impl Session {
     async fn handle(&mut self, text: String, overheard: bool) {
         let first_turn = !self.exchanged;
         self.exchanged = true;
+        if first_turn {
+            forget_overheard(&mut self.history);
+        }
         self.video_mark = crate::video::started();
         self.hub.send(json!({"t": "heard", "text": text}));
         self.last_activity = Instant::now();
@@ -1289,6 +1336,7 @@ impl Session {
     /// The request now being handled: for the turn log, and on the debug widget as it runs.
     fn begin_turn(&mut self, text: &str, via: &'static str) {
         self.turn = (text.to_string(), via);
+        self.stt_ms = None;
         self.debug.heard(text);
     }
 
@@ -1299,6 +1347,9 @@ impl Session {
         if let Some(log) = &self.turnlog {
             record["heard"] = self.turn.0.clone().into();
             record["via"] = self.turn.1.into();
+            if let Some(ms) = self.stt_ms {
+                record["stt_ms"] = ms.into();
+            }
             if let Some((word, score, at)) = &self.woke_by
                 && at.elapsed() < Duration::from_secs(60)
             {
@@ -1359,10 +1410,14 @@ impl Session {
         }
         let started = Instant::now();
         let mut messages = vec![json!({"role": "system", "content": self.system_prompt()})];
-        messages.extend(self.history.iter().cloned());
+        messages.extend(for_model(&self.history));
         if overheard {
             messages.last_mut().unwrap()["content"] = overheard_text(&text).into();
+            mark_overheard(self.history.last_mut().map(std::slice::from_mut).unwrap_or_default());
         }
+        // ms from here to her first sentence being written (0: none was)
+        let words_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let mut sound_ms: Option<u64> = None;
 
         // LLM (with tool rounds) -> sentences -> TTS clips -> speaker, all
         // overlapping, so speech starts as soon as the first sentence is synthesized.
@@ -1373,7 +1428,7 @@ impl Session {
             let (lemon, tools) = (self.lemon.clone(), tools.clone());
             tokio::spawn(async move { agent_loop(lemon, tools, messages, Sink::Speak(sent_tx)).await })
         };
-        let (lemon, hub) = (self.lemon.clone(), self.hub.clone());
+        let (lemon, hub, wrote) = (self.lemon.clone(), self.hub.clone(), words_ms.clone());
         let tts = tokio::spawn(async move {
             let mut first = true;
             let mut queued = std::collections::VecDeque::new();
@@ -1401,6 +1456,7 @@ impl Session {
                     break; // she's staying out of it: say nothing
                 }
                 if std::mem::take(&mut first) {
+                    wrote.store((started.elapsed().as_millis() as u64).max(1), Ordering::Relaxed);
                     hub.send(json!({"t": "thinking", "phase": "words"})); // the page's spinner opens up
                 }
                 tracing::debug!("tts: {sentence}");
@@ -1438,6 +1494,7 @@ impl Session {
             if !spoke {
                 self.hub.state("speak");
                 spoke = true;
+                sound_ms = Some(started.elapsed().as_millis() as u64);
             }
             // the clip's length lets the page reveal the caption in time with her voice
             self.hub.send(json!({"t": "say", "text": sentence, "ms": clip_ms(&pcm, rate)}));
@@ -1471,9 +1528,11 @@ impl Session {
             let heard = if said.is_empty() { "(nothing yet)".to_string() } else { said.join(" ") };
             tracing::info!("interrupted after: {heard}");
             self.hub.send(json!({"t": "say_cut"})); // her caption stops where she did
-            self.history.push(
-                json!({"role": "assistant", "content": format!("{heard} [interrupted: the user started talking]")}),
-            );
+            let mut cut = json!({"role": "assistant", "content": format!("{heard} [interrupted: the user started talking]")});
+            if overheard {
+                mark_overheard(std::slice::from_mut(&mut cut));
+            }
+            self.history.push(cut);
             let calls = std::mem::take(&mut *tools.calls.lock().unwrap());
             self.log_turn(json!({"path": "agent", "reply": heard, "interrupted": true, "tools": calls}));
             self.wake();
@@ -1493,7 +1552,7 @@ impl Session {
                 self.settle();
                 return;
             }
-            Ok(Ok(out)) => {
+            Ok(Ok(mut out)) => {
                 tracing::info!("reply: {}", out.spoken);
                 if let Some(ok) = out.chirp {
                     let (pcm, rate) = Audio::chirp(ok);
@@ -1502,7 +1561,13 @@ impl Session {
                 self.log_turn(json!({
                     "path": "agent", "reply": out.spoken, "tools": out.tools, "nudged": out.nudged,
                     "unacted_command": out.unacted_command, "ms": started.elapsed().as_millis() as u64,
+                    // where the wait went: to her first sentence, then to its sound ("ms" is until she's
+                    // done talking)
+                    "words_ms": Some(words_ms.load(Ordering::Relaxed)).filter(|ms| *ms > 0), "sound_ms": sound_ms,
                 }));
+                if overheard {
+                    mark_overheard(&mut out.history);
+                }
                 self.history.extend(out.history);
             }
             Ok(Err(e)) => {
@@ -1804,7 +1869,7 @@ pub async fn agent_loop(
     mut messages: Vec<Value>,
     sentences: Sink,
 ) -> anyhow::Result<TurnOutcome> {
-    let specs = tools.specs_for_turn();
+    let mut specs = tools.specs_for_turn();
     let base = messages.len();
     let mut spoken = String::new();
     let mut acted = false;
@@ -1823,8 +1888,14 @@ pub async fn agent_loop(
         .rev()
         .find(|m| m["role"] == "user")
         .and_then(|m| m["content"].as_str())
-        .unwrap_or_default()
-        .to_lowercase();
+        .unwrap_or_default();
+    let (said, overheard) = heard_words(said);
+    let said = said.to_lowercase();
+    // what's said near her isn't hers to keep, unless she's asked to
+    let may_remember = !overheard || ["remember", "forget"].iter().any(|w| said.contains(w));
+    if !may_remember && let Some(list) = specs.as_array_mut() {
+        list.retain(|t| !agent::MEMORY_TOOLS.contains(&t["function"]["name"].as_str().unwrap_or_default()));
+    }
     // He asked for something: hold her words until a tool has run, so she can't say "done" for
     // what she never did ("The music is now resting in the center", no tool call; 2026-12-04).
     let hold = agent::action_hints().iter().any(|h| said.contains(h.as_str()));
@@ -1856,7 +1927,7 @@ pub async fn agent_loop(
         .into_iter()
         .flatten()
         .find(|tool| tool["function"]["name"] == "wikipedia")
-        .filter(|_| knowledge_question(&said))
+        .filter(|_| !overheard && knowledge_question(&said))
     {
         let selected = match lemon.wikipedia_topic(&messages, tool.clone()).await {
             Ok(Some(call)) => serde_json::from_str::<Value>(&call.arguments)
@@ -1970,13 +2041,18 @@ pub async fn agent_loop(
     // wasn't called, give the model one silent round to do it.
     let called = |names: &[&str]| log.iter().any(|t| names.contains(&t["name"].as_str().unwrap_or_default()));
     let wants_soul = agent::SOUL_HINTS.iter().any(|h| said.contains(h)) && !called(&["update_soul"]);
-    let wants_memory = agent::MEMORY_HINTS.iter().any(|h| said.contains(h)) && !called(&agent::MEMORY_TOOLS);
+    let wants_memory = may_remember && agent::MEMORY_HINTS.iter().any(|h| said.contains(h)) && !called(&agent::MEMORY_TOOLS);
     let wants_action = agent::action_hints().iter().any(|h| said.contains(h.as_str())) && log.is_empty();
+    // a question ("why did it stop?") gets her answer as is; only an ask can be falsely "done"
+    let asked = said.trim_end().ends_with('?')
+        && !["can you", "could you", "will you", "would you", "please"].iter().any(|w| said.contains(w));
     let mut nudged = false;
     if wants_soul || wants_memory || wants_action {
         nudged = true;
         let mut nudge = String::from("(note from the system, not the user) You replied without calling a tool. ");
-        if wants_action {
+        if wants_action && !asked && false_done(&held, &said) {
+            nudge += "You told the user it's done, but nothing happened: only a tool can do it. Call the tool that does what they asked now. ";
+        } else if wants_action {
             nudge += "If the user asked you to do something (show something, change your mode or captions, a timer, the weather, the wardrobe, or widgets including pinning and hiding), call that tool now. ";
         }
         if wants_soul {
@@ -2001,11 +2077,8 @@ pub async fn agent_loop(
         }
     }
     let unacted_command = wants_action && log.is_empty();
-    // a question ("why did it stop?") gets her answer as is; only an ask can be falsely "done"
-    let asked = said.trim_end().ends_with('?')
-        && !["can you", "could you", "will you", "would you", "please"].iter().any(|w| said.contains(w));
     if held_back {
-        spoken = if asked { held.trim().to_string() } else { held_reply(&held, &log) };
+        spoken = if asked { held.trim().to_string() } else { held_reply(&held, &log, &said) };
         if !spoken.is_empty() {
             let _ = sentences.send(spoken.clone()).await;
         }
@@ -2028,7 +2101,7 @@ pub async fn agent_loop(
 
 /// What she says for a turn whose words were held because he asked for something: her own
 /// words once a tool really ran, the failure if it didn't work, and never a "done" for nothing.
-fn held_reply(held: &str, log: &[Value]) -> String {
+fn held_reply(held: &str, log: &[Value], asked_for: &str) -> String {
     let held = held.trim();
     if let Some(bad) = log.iter().filter_map(|t| t["result"].as_str()).find(|r| agent::action_failed(r)) {
         return format!("That didn't work: {}", bad.trim_start_matches("error:").trim());
@@ -2036,7 +2109,7 @@ fn held_reply(held: &str, log: &[Value]) -> String {
     if !log.is_empty() {
         return if held.is_empty() { "Done.".into() } else { held.into() };
     }
-    if claims_done(held) {
+    if false_done(held, asked_for) {
         return NOTHING_CHANGED.into();
     }
     held.into()
@@ -2044,6 +2117,35 @@ fn held_reply(held: &str, log: &[Value]) -> String {
 
 /// Said instead of a claim she can't back up: no tool ran.
 const NOTHING_CHANGED: &str = "Actually, I didn't change anything. Say it again and I'll do it.";
+
+/// With no tool run, her reply lets him think it's done: it says so, or he gave a plain command
+/// ("set the volume to zero") and she answered briefly with neither a question nor a "can't"
+/// ("Volume's at zero."). There are too many ways to say "done" to list them all.
+fn false_done(reply: &str, asked_for: &str) -> bool {
+    claims_done(reply) || (plain_command(asked_for) && {
+        let r = format!(" {} ", reply.to_lowercase().replace('\u{2019}', "'"));
+        let short = (1..=14).contains(&reply.split_whitespace().count());
+        short
+            && !["?", "n't", "cannot", " no ", " no,", " not ", "nothing", "sorry", "unable", " only ", "which "]
+                .iter()
+                .any(|w| r.contains(w))
+    })
+}
+
+/// Starts with a verb that only a tool can carry out, after her name or a "please".
+fn plain_command(said: &str) -> bool {
+    const VERBS: [&str; 29] = [
+        "set", "close", "play", "show", "hide", "put", "move", "pin", "unpin", "remove", "turn", "stop", "start",
+        "open", "pause", "resume", "mute", "unmute", "dismiss", "take", "bring", "pull", "switch", "clear", "dim",
+        "cancel", "skip", "exit", "rotate",
+    ];
+    const LEAD: [&str; 9] = ["please", "ok", "okay", "hey", "now", "can", "could", "would", "you"];
+    const OTHERS: [&str; 10] = ["i", "we", "he", "she", "they", "it", "that", "the", "don't", "let's"];
+    let said: Vec<String> = words(said).skip_while(|w| LEAD.contains(&w.as_str())).collect();
+    let verb = |w: Option<&String>| w.is_some_and(|w| VERBS.contains(&w.as_str()));
+    let rest = said.iter().skip(1).find(|w| !LEAD.contains(&w.as_str()));
+    verb(said.first()) || (said.first().is_some_and(|w| !OTHERS.contains(&w.as_str())) && verb(rest))
+}
 
 /// Her reply says something was done, moved, shown or sent.
 fn claims_done(reply: &str) -> bool {
@@ -2290,24 +2392,65 @@ mod tests {
             "Already gone I deleted the Glass health widget a minute ago.",
             "Done, glass health is off.",
         ] {
-            assert_eq!(held_reply(claim, &[]), NOTHING_CHANGED, "{claim}");
+            assert_eq!(held_reply(claim, &[], "what about the music"), NOTHING_CHANGED, "{claim}");
         }
         for answer in [
             "I don't have a way to control the mirror's own speaker.",
             "Did you want me to play something else?",
             "Right now the slideshow plays one album at a time.",
         ] {
-            assert_eq!(held_reply(answer, &[]), answer, "{answer}");
+            assert_eq!(held_reply(answer, &[], "what about the music"), answer, "{answer}");
         }
+    }
+
+    // 2026-12-07: a "done" in words nobody listed
+    #[test]
+    fn a_plain_command_with_no_tool_is_never_done() {
+        for (said, reply) in [
+            ("set the volume to zero", "Volume's at zero."),
+            ("play a video of rainbow mountains", "Playing a video of rainbow mountains."),
+            ("albedo, close that.", "Closed."),
+            ("albedo, could you open the curtains", "Opening them."),
+        ] {
+            assert_eq!(held_reply(reply, &[], said), NOTHING_CHANGED, "{said}");
+        }
+        for (said, reply) in [
+            ("play something", "Which one would you like?"),
+            ("close the garage", "I can't reach the garage."),
+            ("i set the table", "Lovely, enjoy dinner."),
+            ("it might even have some flow when it shows weather", "Yeah, the weather view has that."),
+        ] {
+            assert_eq!(held_reply(reply, &[], said), reply, "{said}");
+        }
+    }
+
+    #[test]
+    fn overheard_talk_ends_with_its_conversation() {
+        let mut history = vec![json!({"role": "user", "content": "Albedo, hello."}), json!({"role": "assistant", "content": "Hi."})];
+        let mut near = vec![json!({"role": "user", "content": "I passed."}), json!({"role": "assistant", "content": "Nice!"})];
+        mark_overheard(&mut near);
+        history.extend(near);
+        assert!(for_model(&history).all(|m| m.get(OVERHEARD).is_none()), "the mark is ours, not the model's");
+        assert_eq!(for_model(&history).count(), 4, "follow-ups still make sense while it lasts");
+        forget_overheard(&mut history);
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[1]["content"], "Hi.");
+    }
+
+    #[test]
+    fn overheard_words_come_back_out_of_their_note() {
+        let said = "She said \"why?\" and left?";
+        assert_eq!(super::heard_words(&overheard_text(said)), (said.to_string(), true));
+        assert_eq!(super::heard_words(said), (said.to_string(), false));
     }
 
     #[test]
     fn a_held_reply_after_a_real_tool_is_hers_or_the_failure() {
         let ok = [json!({"name": "configure_widget", "args": "{}", "result": "Done."})];
-        assert_eq!(held_reply("Moved it to the center.", &ok), "Moved it to the center.");
-        assert_eq!(held_reply("", &ok), "Done.");
+        assert_eq!(held_reply("Moved it to the center.", &ok, "move it to the center"), "Moved it to the center.");
+        assert_eq!(held_reply("", &ok, "move it to the center"), "Done.");
         let bad = [json!({"name": "configure_widget", "args": "{}", "result": "error: slot must be top-left"})];
-        assert_eq!(held_reply("Moved it.", &bad), "That didn't work: slot must be top-left");
+        assert_eq!(held_reply("Moved it.", &bad, "move it to the center"), "That didn't work: slot must be top-left");
     }
 
     #[test]

@@ -374,9 +374,8 @@ impl Web {
                 "--disable-notifications",
                 // and the desktop's own camera dialog (the portal) is never asked: it outlives the window
                 "--disable-features=WebRtcPipeWireCamera",
-                // black reads as glass: sites in their dark look, and the rest darkened
+                // black reads as glass: sites that offer a dark look use it, the rest stay as designed
                 "--force-dark-mode",
-                "--enable-features=WebContentsForceDark",
                 "--remote-debugging-address=127.0.0.1",
             ])
             .arg(format!("--remote-debugging-port={}", self.cfg.debug_port))

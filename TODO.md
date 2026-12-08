@@ -25,16 +25,13 @@ through (or delete them) as they land.
 
 - **Glass self-improvement.** Ask Glass by voice to add a feature. Glass hands the request to a coding agent to implement, test, and deploy to the mirror, then reports when the feature is live.
 
-- **Scenes own every slot.** Scenes place widgets in the center and on the shelf, not only
-  the four corners — e.g. the technical scene: glass health on the shelf, debug in the center, fleet
-  in a corner. Needs the yielding rule: video and urgent notes vs scene-owned slots, and restoring
-  the household view when the scene ends. (Patrick 2026-12-05)
-
 - **Scene list.** A real way to see the saved scenes and what's in each, not just the spoken name
   list. Form to settle with Patrick: a fuller spoken/visual answer, a browsable page, or a widget.
   (Patrick 2026-12-05)
 
 ## Done
+
+- **Scenes own every slot.** A scene places widgets in the corners, on either half of the shelf or all of it, and in the center. It owns the places it names; urgent notes still outrank it.
 
 - **Saved scenes.** Save and run named layouts with brightness and duration. Morning shows the clock, weather, and first appointment. Scenes can be armed for a single walk-up through the phone or API, and by voice she lists, runs, saves (from the current corners) and arms them (a6bafe4).
 

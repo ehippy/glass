@@ -19,7 +19,7 @@ more = ["Good morning", "Show the seven day forecast", "Show my agenda"]
 name = "Holidays"
 plugin = "holiday"
 examples = ["Holiday mode on", "Turn off the Christmas lights", "Holiday mode auto"]
-more = ["Is holiday mode on?", "Deck the halls"]
+more = ["Is holiday mode on?", "Deck the halls", "Show me the Halloween look", "Birthday mode"]
 
 [[group]]
 name = "Outfits"

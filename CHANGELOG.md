@@ -19,6 +19,9 @@ when it changes something he can notice or ask about.
 - Say "set the volume to forty" and it happens right away
 - What she overhears without her name is forgotten when the conversation ends
 - "Show my agenda full screen" works
+- The glass dresses up for more than Christmas: New Year's, Valentine's Day, Pi Day, May the Fourth, the Fourth of July, Halloween and Thanksgiving each come up on their own days, and New Year's counts down the last minute
+- Birthdays in the household's settings get balloons, confetti and the name on the glass
+- See any of them early with "show me the Halloween look", then say "holiday mode auto" to go back
 
 ## 2026-12-06
 - The weather is two widgets with two honest names: a Today's weather corner, and a seven-day forecast — and the forecast board now really shows seven days at rest, Today first, instead of an hours strip

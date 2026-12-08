@@ -812,6 +812,30 @@ route = "model"  # an acting verb never earns the read-aloud rule (review on #61
 say = "What's New York like?"
 route = "model"  # exact: slack after "what's new" must not eat place names (review on #61)
 [[case]]
+say = "Halloween mode."
+route = "rule: halloween mode"
+[[case]]
+say = "Albedo, turn on New Year's mode"
+route = "rule: new year's mode"
+[[case]]
+say = "show me the birthday look"
+route = "rule: birthday mode"
+[[case]]
+say = "show me the Fourth of July look"
+route = "rule: fourth of july mode"
+[[case]]
+say = "turn off Halloween mode"
+route = "rule: holiday mode off"
+[[case]]
+say = "Halloween mode off"
+route = "rule: holiday mode off"
+[[case]]
+say = "When is Halloween?"
+route = "model"
+[[case]]
+say = "What is birthday mode?"
+route = "model"
+[[case]]
 say = "What's New Year's Eve?"
 route = "model"  # exact: nor holidays (review on #61)
 [[case]]

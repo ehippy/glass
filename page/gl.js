@@ -97,6 +97,13 @@ void main(){
     oVel = vec4(v, max(ph, 1e-3));
     return;
   }
+  // flag 1, in a holiday look: one that moves by itself (holiday-looks.js) and says each frame where
+  // the particle is (xy) and how bright (z), which rides to VS_POINTS in vel.w, over 2
+  if (holi && f == 1){
+    oPos = vec4(t.xy, 0.0, colorIdx);
+    oVel = vec4(0.0, 0.0, 0.0, 2.0 + t.z);
+    return;
+  }
   // the rest of a holiday look holds its place on a steady spring of its own, gently alive, and
   // ignores the scene's transitions, snaps and blasts
   if (holi){
@@ -323,7 +330,8 @@ void main(){
   bool holi = float(id) >= uHoliRange.x && float(id) < uHoliRange.y;
   bool bulb = float(id) >= uHoliBulbs.x && float(id) < uHoliBulbs.y;
   float glint = sound * (1.0 - star) * (holi ? 0.0 : 1.0) * step(0.9996 - uGlintRate * sound * 0.0015, hash(float(id) * 0.37 + floor(uTime * 7.0) * 13.1));
-  gl_PointSize = uPx * persp * (1.0 + sp * 0.5) * (1.0 - 0.35 * star) * (1.0 + 1.4 * glint) * (bulb ? 2.0 : 1.0);
+  float held = holi && V.w >= 2.0 ? V.w - 2.0 : 1.0;   // a moving look's own brightness (flag 1): brighter is bigger too
+  gl_PointSize = uPx * persp * (1.0 + sp * 0.5) * (1.0 - 0.35 * star) * (1.0 + 1.4 * glint) * (bulb ? 2.0 : 1.0 + clamp(held - 1.0, 0.0, 4.0) * 0.4);
   float depth = 1.0 + clamp(-p.z * 1.6, -0.35, 0.25);   // far side of the globe dimmer, near side brighter
   float breath = 1.0 + (1.0 - star) * (uBreath - 0.5) * uBreathAmt;
   bool widget = float(id) >= uWidgetRange.x && float(id) < uWidgetRange.y;
@@ -331,7 +339,7 @@ void main(){
   float fxA = float(id) < (uFxRange.x + uFxRange.y) * 0.5 ? uFxAlpha.x : uFxAlpha.y;
   // effects are few particles carrying a shape across the screen: brighter than the swarm around them
   float brightness = fx ? 1.6 * uWidgetFloor * fxA : widget ? max(uBright, uWidgetFloor) : uBright;
-  if (holi) brightness = max(uBright, uWidgetFloor) * uHoliOn;
+  if (holi) brightness = max(uBright, uWidgetFloor) * uHoliOn * held;
   // a light twinkles on its own clock, now and then sparkles, and every half minute a chase runs
   // along the string
   if (bulb){

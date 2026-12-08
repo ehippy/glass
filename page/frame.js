@@ -184,7 +184,7 @@ function tick(now){
   }
   // with glassd connected the orb follows real sound; otherwise it fakes a voice
   const drive = A ? A.lvl : 0.35 + 0.65 * Math.abs(Math.sin(tAll * 8.3) * Math.sin(tAll * 2.7 + 0.8));
-  const pulse = pulseAmt * 0.28 * drive;
+  const pulse = pulseAmt * (0.28 * drive + (holidayLook === 'valentines' ? 0.22 * heartbeat(tAll) : 0));
   // the orb scenes get the full treatment; everywhere else only a little glow and kick
   const bassPush = A ? pulseAmt * A.bass : 0;          // the whole cloud swells on low end
   const ripple = A ? pulseAmt * A.mid : 0;             // rings run outward through the shells with the voice
@@ -209,6 +209,7 @@ function tick(now){
   glitchStep(dt);
   fxStep(dt);
   inkStep(dt, P);
+  holidayStep(dt);
   jsMark('fx');
   const sky = skyField();
   if (cur === 'ambient' && sky.lightning && (lightningT -= dt) <= 0){   // a storm: the odd flash of lightning

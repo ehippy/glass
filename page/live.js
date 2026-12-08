@@ -119,7 +119,7 @@ function clearCameraPreview(){
 function handleLive(m){
   if (m.t === 'gesture_cursor' && KIOSK){ updateGesture(m.hand); return; }
   if (m.t === 'perf'){ startPerf(m); return; }
-  if (m.t === 'holiday'){ holidaySet(m.look); return; }
+  if (m.t === 'holiday'){ holidaySet(m.look, m.name); return; }
   if (m.t === 'scene_preset_end'){ stage.preset = null; refreshStage(); return; }
   if (m.t === 'camera_preview' && KIOSK){
     cameraPreview.src = 'data:image/jpeg;base64,' + m.jpeg;

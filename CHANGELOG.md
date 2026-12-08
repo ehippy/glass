@@ -11,6 +11,7 @@ it's the first change that day). Internal work (CI, gates, refactors) gets a bul
 when it changes something he can notice or ask about.
 
 ## 2026-12-07
+- A scene with a widget in the middle, like the technical one, no longer has the clock showing through it
 - Full-screen web sites now come up turned for the glass: "show me the Times" reads upright, the way videos already did, and the panel straightens itself back when the page closes
 - A full-screen web page now survives a cold start: even when the mirror has just booted and its desktop compatibility layer is not up yet, the page opens on the display server the glass actually runs
 - Full-screen sites are no longer recolored: one with its own dark look still uses it, and the rest, like the Times, show as designed

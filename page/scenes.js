@@ -73,8 +73,8 @@ function build(name){
     type(g, 'caps'); g.fillText(s.date, tc.CW / 2, tc.CH * 0.40 + 70);
     const pts = harvest(tc), sky = skyField();
     plan([
-      [0.16, (i0, i1) => fillFrom(i0, i1, pts, tc, 0.0015)],
-      [0.004, (i0, i1) => secondHand(i0, i1, toSim(tc.CW / 2, tc.CH * 0.40 + 30, tc.CW, tc.CH))],
+      [0.16, (i0, i1) => holiCenter ? away(i0, i1) : fillFrom(i0, i1, pts, tc, 0.0015)],   // a holiday look can take its place
+      [0.004, (i0, i1) => holiCenter ? away(i0, i1) : secondHand(i0, i1, toSim(tc.CW / 2, tc.CH * 0.40 + 30, tc.CW, tc.CH))],
       [sky.frac, (i0, i1) => weatherField(i0, i1, sky)],
       [1.00, (i0, i1) => away(i0, i1)]
     ]);

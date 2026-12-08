@@ -3,6 +3,7 @@
 // holiday plugin says which look is up ({"t":"holiday","look":...}, null for none); each look lays
 // its particles out once and the shaders bring them to life (FS_UPDATE: flag 9 snowflakes fall and
 // turn; VS_POINTS: the lights twinkle). Colors 8-15 of the palette are the look's own.
+// The looks that move (holiday-looks.js) instead place every particle themselves each frame.
 // The page is these files in order (see pixels.html), sharing one scope as one script did.
 
 let holidayLook = null;                 // the look that's up, by name
@@ -13,7 +14,18 @@ let holiOn = 0;                         // how far the look is faded in (frame.j
 // slots 8-15) and where its lights are.
 const HOLIDAY_LOOKS = {christmas: christmasLook};
 
-function holidaySet(look){
+function holidaySet(look, name){
+  const moving = HOLIDAY_MOVING[look], key = look + '/' + (name || '');
+  if (moving && holiMove && holiMove.key === key) return;   // told again (a reconnect): carry on
+  holiMove = null; holidayCenter(false);
+  if (moving){
+    holidayLook = look;
+    holiBulbs = [0, 0, 1];
+    holiMove = {...moving({name}), key, t: 0, seen: 0, scene: cur, state: null};
+    PALETTE_FLAT.set(holiMove.palette.flat(), 24);
+    holiOn = 0;               // in place from its first frame, so it fades in rather than flying in
+    return;
+  }
   const fn = HOLIDAY_LOOKS[look];
   holidayLook = fn ? look : null;
   const i0 = HOLI_START, i1 = HOLI_START + HOLI_N;
@@ -28,6 +40,48 @@ function holidaySet(look){
   gl.bindTexture(gl.TEXTURE_2D, targetTex);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i0 / TEX, TEX, HOLI_N / TEX, gl.RGBA, gl.FLOAT, buf.subarray(i0 * 4, i1 * 4));
 }
+
+// ---------- looks that move ----------
+// name -> ({name}) => {palette, step(s)}: holiday-looks.js fills it. step() draws one frame with
+// dot(); s is {t, dt: seconds, since: seconds since someone walked up, free: at rest, with no
+// music or video in the middle of the glass, mid: 0..1, faded in while the middle is the clock's,
+// hers or the look's own}. It returns true while it wants the middle to itself: the resting clock, or
+// the widget put there, steps aside until it's done.
+const HOLIDAY_MOVING = {};
+const HER_SCENES = ['listen', 'think', 'speak'];
+let holiMove = null, holiNext = 0, holiMid = 0;
+let holiCenter = false;                 // a look has the middle (build() in scenes.js, activeWidgets() in widgets.js)
+function holidayCenter(on){
+  if (holiCenter === on) return;
+  holiCenter = on;
+  if (cur === 'ambient') uploadScene(true);
+}
+// the next particle: where, how bright (1 is the swarm's own, 4 a Christmas bulb's), which color 0-7
+function dot(x, y, bright, color){
+  if (holiNext >= HOLI_N || bright <= 0) return;
+  const i = (HOLI_START + holiNext++) * 4;
+  buf[i] = x; buf[i+1] = y; buf[i+2] = bright * 1.5; buf[i+3] = 1 + 16 * (8 + color);
+}
+function holidayStep(dt){
+  const m = holiMove;
+  if (!m) return;
+  // walking up wakes the glass; speaking to her counts too, but not every sentence
+  const state = HER_SCENES.includes(live.state);
+  if ((m.scene === 'off' && cur !== 'off') || (state && !m.state && m.t - m.seen > 60)) m.seen = m.t;
+  m.scene = cur; m.state = state;
+  if (cur === 'off' && holiOn < 0.003) return;
+  m.t += dt;
+  const empty = cur === 'ambient' || (cur === 'now_playing' && !nowPlaying());
+  const free = empty || (cur === 'center_widget' && !state && !(window.glassVideo && glassVideo.active()));
+  holiMid += ((empty || holiCenter || HER_SCENES.includes(cur) ? 1 : 0) - holiMid) * Math.min(1, dt * 3);
+  holiNext = 0;
+  const center = m.step({t: m.t, dt, since: m.t - m.seen, free, mid: holiMid});
+  holidayCenter(!!center && free);
+  for (let i = HOLI_START + holiNext; i < HOLI_START + HOLI_N; i++){ buf[i*4] = buf[i*4+1] = buf[i*4+2] = 0; buf[i*4+3] = 1; }
+  gl.bindTexture(gl.TEXTURE_2D, targetTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, HOLI_START / TEX, TEX, HOLI_N / TEX, gl.RGBA, gl.FLOAT, buf.subarray(HOLI_START * 4, (HOLI_START + HOLI_N) * 4));
+}
+
 // nothing up until glassd says so
 away(HOLI_START, HOLI_START + HOLI_N);
 

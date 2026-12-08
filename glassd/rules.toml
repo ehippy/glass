@@ -362,7 +362,21 @@ args = { on = true }
 match = ["holiday mode off", "turn off holiday mode", "turn holiday mode off", "no holiday mode",
          "christmas lights off", "turn off the christmas lights", "turn the christmas lights off",
          "christmas mode off", "turn off christmas mode", "take down the christmas lights",
-         "take the decorations down", "no more christmas lights"]
+         "take the decorations down", "no more christmas lights",
+         "new year's mode off", "turn off new year's mode", "turn new year's mode off",
+         "new years mode off", "turn off new years mode", "turn new years mode off", "valentine's mode off",
+         "turn off valentine's mode", "turn valentine's mode off", "valentines mode off",
+         "turn off valentines mode", "turn valentines mode off", "valentine's day mode off",
+         "turn off valentine's day mode", "turn valentine's day mode off", "pi day mode off",
+         "turn off pi day mode", "turn pi day mode off", "pie day mode off", "turn off pie day mode",
+         "turn pie day mode off", "may the fourth mode off", "turn off may the fourth mode",
+         "turn may the fourth mode off", "star wars mode off", "turn off star wars mode",
+         "turn star wars mode off", "fourth of july mode off", "turn off fourth of july mode",
+         "turn fourth of july mode off", "july fourth mode off", "turn off july fourth mode",
+         "turn july fourth mode off", "halloween mode off", "turn off halloween mode",
+         "turn halloween mode off", "thanksgiving mode off", "turn off thanksgiving mode",
+         "turn thanksgiving mode off", "birthday mode off", "turn off birthday mode",
+         "turn birthday mode off"]
 tool = "holiday"
 args = { action = "off" }
 
@@ -373,6 +387,68 @@ match = ["holiday mode on", "turn on holiday mode", "turn holiday mode on", "hol
          "decorate for christmas", "deck the halls"]
 tool = "holiday"
 args = { action = "on" }
+
+# one look by name, whatever the date, until "holiday mode auto"
+[[rule]]
+match = ["new year's mode", "turn on new year's mode", "show the new year's look",
+         "show me the new year's look", "new years mode", "turn on new years mode",
+         "show the new years look", "show me the new years look"]
+tool = "holiday"
+args = { action = "on", look = "newyear" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
+
+[[rule]]
+match = ["valentine's mode", "turn on valentine's mode", "show the valentine's look",
+         "show me the valentine's look", "valentines mode", "turn on valentines mode",
+         "show the valentines look", "show me the valentines look", "valentine's day mode",
+         "turn on valentine's day mode", "show the valentine's day look",
+         "show me the valentine's day look"]
+tool = "holiday"
+args = { action = "on", look = "valentines" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
+
+[[rule]]
+match = ["pi day mode", "turn on pi day mode", "show the pi day look", "show me the pi day look",
+         "pie day mode", "turn on pie day mode", "show the pie day look", "show me the pie day look"]
+tool = "holiday"
+args = { action = "on", look = "piday" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
+
+[[rule]]
+match = ["may the fourth mode", "turn on may the fourth mode", "show the may the fourth look",
+         "show me the may the fourth look", "star wars mode", "turn on star wars mode",
+         "show the star wars look", "show me the star wars look"]
+tool = "holiday"
+args = { action = "on", look = "maythe4th" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
+
+[[rule]]
+match = ["fourth of july mode", "turn on fourth of july mode", "show the fourth of july look",
+         "show me the fourth of july look", "july fourth mode", "turn on july fourth mode",
+         "show the july fourth look", "show me the july fourth look"]
+tool = "holiday"
+args = { action = "on", look = "july4" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
+
+[[rule]]
+match = ["halloween mode", "turn on halloween mode", "show the halloween look",
+         "show me the halloween look"]
+tool = "holiday"
+args = { action = "on", look = "halloween" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
+
+[[rule]]
+match = ["thanksgiving mode", "turn on thanksgiving mode", "show the thanksgiving look",
+         "show me the thanksgiving look"]
+tool = "holiday"
+args = { action = "on", look = "thanksgiving" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
+
+[[rule]]
+match = ["birthday mode", "turn on birthday mode", "show the birthday look", "show me the birthday look"]
+tool = "holiday"
+args = { action = "on", look = "birthday" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "off", "when", "what", "is"]
 
 [[rule]]
 match = ["holiday mode auto", "holiday mode automatic", "automatic holiday mode", "holiday mode on a schedule",

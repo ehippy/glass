@@ -34,7 +34,7 @@ pub fn builtin(cfg: &Config, hermes: Option<crate::hermes::Hermes>) -> Vec<Arc<d
         Arc::new(volume::Volume),
         Arc::new(pictures::Pictures),
         Arc::new(hermes::Hermes(hermes.filter(crate::hermes::Hermes::enabled))),
-        Arc::new(holiday::Holiday(crate::holiday::init(cfg.scenes_file.with_file_name("holiday-mode.txt")))),
+        Arc::new(holiday::Holiday(crate::holiday::init(cfg.scenes_file.with_file_name("holiday-mode.txt"), &cfg.holiday))),
     ];
     #[cfg(feature = "things")]
     all.push(Arc::new(things::Things(crate::things::Things::new(&cfg.things))));

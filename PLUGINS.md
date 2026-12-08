@@ -26,7 +26,7 @@ Built-in plugins in `glassd/src/plugins/`:
 | `volume` | `volume` | | always built |
 | `pictures` | `show_picture`, `wikipedia` | | always built |
 | `hermes` | `hermes` | | always built |
-| `holiday` | `holiday` (rules only) | the swarm's holiday looks (`page/holiday.js`: Christmas lights, snowflakes, holly and a star), holiday mode in settings | always built |
+| `holiday` | `holiday` (rules only) | the swarm's holiday looks (`page/holiday.js` and `page/holiday-looks.js`: Christmas, New Year's, Valentine's, Pi Day, May the Fourth, the Fourth of July, Halloween, Thanksgiving, and birthdays from `[holiday]`), holiday mode in settings | always built |
 | `things` | `todo` | the to-do widget, the morning brief's to-dos | `things` |
 | `sonos` | `music` | the now-playing widget and its cover | `sonos` |
 | `eats` | `geekpadeats` | | `eats` |

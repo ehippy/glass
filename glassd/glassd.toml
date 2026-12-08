@@ -113,6 +113,11 @@ command = "amixer -q -c L16K6Ch sset PCM {}%"
 day = 100
 night = 83
 
+[holiday]
+# Balloons, confetti and the name on the glass, all that day. Put yours in household/glassd.toml:
+#   birthdays = [{ name = "Ada", date = "12-10" }]
+birthdays = []
+
 [network]
 # A widget on the glass only while something's wrong: offline, off the expected interface, weak
 # Wi-Fi, or the model server / MQTT broker not answering (a TCP connect every 15 s).

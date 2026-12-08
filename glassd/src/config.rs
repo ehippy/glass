@@ -72,6 +72,7 @@ pub struct Config {
     pub button: Button,
     pub screen: Screen,
     pub volume: Volume,
+    pub holiday: Holiday,
     pub network: Network,
     pub wake: Wake,
     pub art: Art,
@@ -271,6 +272,21 @@ impl Wake {
     pub fn threshold_for(&self, name: &str) -> f32 {
         self.thresholds.get(name).copied().unwrap_or(self.threshold)
     }
+}
+
+/// The swarm's holiday looks (holiday.rs).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Holiday {
+    pub birthdays: Vec<Birthday>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Birthday {
+    /// Written on the glass.
+    pub name: String,
+    /// "MM-DD"
+    pub date: String,
 }
 
 /// Her speaking volume by time of day (volume.rs).
@@ -645,6 +661,7 @@ impl Default for Config {
             button: Button::default(),
             screen: Screen::default(),
             volume: Volume::default(),
+            holiday: Holiday::default(),
             network: Network::default(),
             wake: Wake::default(),
             art: Art::default(),

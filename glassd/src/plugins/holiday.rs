@@ -20,7 +20,7 @@ impl Plugin for Holiday {
                 "description": "The mirror's holiday look (the swarm dressed up for the season, like Christmas lights): on, off, auto (each look in its season), or now (what it's set to).",
                 "parameters": {"type": "object", "properties": {
                     "action": {"type": "string", "enum": ["on", "off", "auto", "now"]},
-                    "look": {"type": "string", "description": "For on: which look (christmas)"}
+                    "look": {"type": "string", "description": "For on: which look (christmas, newyear, valentines, piday, maythe4th, july4, halloween, thanksgiving, birthday)"}
                 }, "required": ["action"]}
             }}))
             .quiet(Quiet::except(&["now"]))

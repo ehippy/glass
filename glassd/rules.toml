@@ -30,6 +30,14 @@ tool = "video"
 exact = true
 args = { action = "random", kind = "show" }
 
+# the calendar, full screen (the model said there was no agenda widget, without looking)
+[[rule]]
+match = ["show my agenda", "show the agenda", "show me my agenda", "show me the agenda", "open my agenda", "pull up my agenda", "show my calendar", "show the calendar", "show me my calendar", "agenda full screen"]
+tool = "show_widget"
+args = { target = "local/agenda" }
+push_after = ["and", "in", "on", "corner", "shelf", "center", "widget"]
+kill_words = ["don't", "dont", "not", "never", "stop"]
+
 # web pages: closing is instant; showing one goes to the model, which knows the saved names
 [[rule]]
 match = ["close the dashboard", "close the page", "close the web page", "close the website", "take down the dashboard", "hide the dashboard", "close grafana"]

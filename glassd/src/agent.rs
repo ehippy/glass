@@ -336,7 +336,7 @@ fn core_specs() -> Value {
             },"required":["mode"]}
         }},
         {"type":"function","function":{
-            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today's weather), local/forecast (the seven-day forecast), local/notes. Not for pinning or sizing on the resting screen: that's configure_widget.",
+            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today's weather), local/forecast (the seven-day forecast), local/agenda (the calendar: what's coming up), local/notes. Not for pinning or sizing on the resting screen: that's configure_widget.",
             "parameters":{"type":"object","properties":{"target":{"type":"string"}},"required":["target"]}
         }},
         {"type":"function","function":{

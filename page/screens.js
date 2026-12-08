@@ -15,6 +15,7 @@ let bigTarget = null, bigLast = null;
 function bigWidget(){
   if (!bigTarget) return null;
   const now = Date.now();
+  if (bigTarget === 'local/agenda') return {kind:'list', ...GlassWidgets.agendaList(agendaLive, now, 12)};
   const w = externalWidgets.find(w => `sender/${w.source}/${w.id}` === bigTarget && w.expires_ms > now);
   if (w) return (bigLast = w);
   return bigLast && bigLast.kind !== 'now_playing' && `sender/${bigLast.source}/${bigLast.id}` === bigTarget ? bigLast : null;

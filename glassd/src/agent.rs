@@ -146,7 +146,11 @@ pub fn is_lookup(name: &str) -> bool {
 
 /// Phrases that usually mean "do something", which should involve a tool call. Plugins add their
 /// own (`Plugin::action_hints`); use `action_hints()` for the whole list.
-pub const ACTION_HINTS: [&str; 41] = [
+pub const ACTION_HINTS: [&str; 45] = [
+    "close ",
+    "take down",
+    "remove ",
+    "open the",
     "rotate",
     "center",
     "music",
@@ -900,6 +904,19 @@ impl Tools {
                     // "show the five-day forecast" asked for days, and today is what they got
                     "local/forecast" => return Box::pin(self.run("get_weather", r#"{"when":"week"}"#)).await,
                     "local/notes" => return Box::pin(self.run("show_notes", "{}")).await,
+                    "local/agenda" => {
+                        let now = crate::clock::now_ms();
+                        let ahead = self.hub.sticky("agenda").is_some_and(|m| {
+                            m["events"].as_array().into_iter().flatten().any(|e| {
+                                e["end_ms"].as_u64().or(e["start_ms"].as_u64()).is_some_and(|end| end > now)
+                            })
+                        });
+                        if !ahead {
+                            return "There's nothing coming up on the calendar.".into();
+                        }
+                        self.hub.send(json!({"t": "show", "scene": "widget", "target": target, "hold": 90}));
+                        return "Showing it full screen.".into();
+                    }
                     crate::video::WIDGET => {
                         if !crate::video::in_page() {
                             return "error: no video is playing in the page".into();
@@ -1511,6 +1528,37 @@ pub fn closes_view(said: &[String]) -> bool {
     matches!(said.join(" ").as_str(), "close that" | "close the full screen" | "close that full screen")
 }
 
+/// "Set the volume to seventy", "volume 40 percent", "turn it up to ninety": the mirror's own level,
+/// 0 to 100, without the model (which said "Volume's at zero." and called nothing). Every word has
+/// to fit, so a Sonos room, her voice or a second request stays with the model.
+pub fn volume_level(said: &[String]) -> Option<f64> {
+    const LEAD: [&str; 8] = ["can", "could", "would", "will", "you", "please", "ok", "okay"];
+    let first = said.iter().position(|w| !LEAD.contains(&w.as_str()))?;
+    let said = said[first..].join(" ").replace('%', " percent");
+    let said = said.strip_suffix(" please").unwrap_or(&said);
+    let said = said.strip_suffix(" percent").unwrap_or(said);
+    let level = [
+        "set the volume to ", "set volume to ", "set the volume at ", "set your volume to ", "turn the volume to ",
+        "turn the volume up to ", "turn the volume down to ", "turn volume to ", "put the volume at ",
+        "change the volume to ", "volume to ", "volume at ", "volume ",
+    ]
+    .iter()
+    .find_map(|p| said.strip_prefix(p))?;
+    let words: Vec<&str> = level.split_whitespace().collect();
+    let n = match words[..] {
+        ["max" | "maximum" | "full"] => 100.0,
+        ["hundred"] | ["a" | "one", "hundred"] => 100.0,
+        ["a" | "an" | "couple"] => return None,
+        [one] => crate::timers::number(one)?,
+        [tens, ones] => match (crate::timers::number(tens)?, crate::timers::number(ones)?) {
+            (t, o) if t >= 20.0 && t % 10.0 == 0.0 && (1.0..10.0).contains(&o) && tens.parse::<f64>().is_err() => t + o,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    (0.0..=100.0).contains(&n).then_some(n)
+}
+
 pub fn named_scene_to_close(said: &[String]) -> Option<String> {
     let name = said.strip_prefix(&["close".into()])?.strip_suffix(&["scene".into()])?;
     let name = name.strip_prefix(&["the".into()]).unwrap_or(name);
@@ -1821,6 +1869,33 @@ mod tests {
         assert!(!shortcut_succeeded("show_widget", "No timers are running."));
         assert!(shortcut_succeeded("run_saved_scene", "Saved scene closed."));
         assert!(!shortcut_succeeded("run_saved_scene", "That scene isn't running."));
+    }
+
+    #[test]
+    fn a_volume_by_number_needs_no_model() {
+        let level = |t: &str| volume_level(&crate::voice::words(t).collect::<Vec<_>>());
+        for (t, n) in [
+            ("Set the volume to zero.", 0.0),
+            ("set the volume to one hundred", 100.0),
+            ("Please set the volume to 90%.", 90.0),
+            ("set the volume to seventy five percent", 75.0),
+            ("turn the volume down to 20", 20.0),
+            ("volume forty", 40.0),
+        ] {
+            assert_eq!(level(t), Some(n), "{t}");
+        }
+        for t in [
+            "set the volume to 50 in the kitchen",
+            "set the sonos volume to 50",
+            "set your voice to 50",
+            "don't set the volume to 50",
+            "set the volume to 300",
+            "what's the volume",
+            "volume up",
+            "set the volume to 20 and play music",
+        ] {
+            assert_eq!(level(t), None, "{t}");
+        }
     }
 
     #[test]

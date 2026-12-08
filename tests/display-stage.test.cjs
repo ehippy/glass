@@ -58,3 +58,21 @@ test('a saved scene restores the underlying view and survives a temporary overla
  assert.equal(stage.scene(17000,'clock'),'weather_week');
  assert.equal(stage.preset,null);
 });
+
+test('a saved scene with a widget in the center clears the clock away; one without keeps it', () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'page', 'live.js'), 'utf8');
+  const part = [/const STATE_SCENE = .*/, /function refreshStage\(\)\{[\s\S]*?\n\}/, /function centerPinned\([\s\S]*?\n\}/, /const sceneFor = [\s\S]*?\n\};/]
+    .map(re => src.match(re)[0]).join('\n');
+  const stage = new Stage(), ctx = vm.createContext({stage, performance: {now: () => 1000}, live: {on: true, state: 'ambient'}, cur: 'ambient',
+    document: {getElementById: () => ({style: {}})}, nextTimer: () => null, timerDone: null, centerScene: () => 'ambient',
+    GlassWidgets: require('../widget-system.js'),
+    widgetInputs: (scene, preset) => ({scene, catalog: [], timers: [], notes: [], preferences: {}, sceneWidgets: preset?.widgets,
+      external: [{source: 'demo', id: 'todo', kind: 'list', label: 'Today', items: [{text: 'Water the plants'}], updated_ms: Date.now(), expires_ms: Date.now() + 9e7}]})});
+  vm.runInContext(part + '\nfunction setScene(s){ cur = s; }', ctx);
+  const show = slot => { stage.show({scene: 'ambient', hold: 300, preset: {widgets: {'sender/demo/todo': slot}}}, 1000); ctx.refreshStage(); return ctx.cur; };
+  assert.equal(show('center'), 'center_widget');
+  assert.equal(show('top-left'), 'ambient');
+  show('center'); stage.dismiss(); ctx.refreshStage();
+  assert.equal(ctx.cur, 'ambient');
+});

@@ -31,7 +31,9 @@ var live = {on: false, at: 0, mic: null, voice: null, caption: '', state: null,
 const STATE_SCENE = {off: 'off', ambient: 'ambient', idle: 'ambient', listen: 'listen', think: 'think', speak: 'speak'};
 function refreshStage(){
   if (stage.content === 'timer' && !nextTimer() && !timerDone && !stage.overlay) stage.dismiss();
-  const next = stage.scene(performance.now(),sceneFor(live.state || 'ambient'));
+  let next = stage.scene(performance.now(),sceneFor(live.state || 'ambient'));
+  // a saved scene with a widget in the center rests on that, like one pinned there, not on the clock
+  if (next === 'ambient' && stage.preset && !stage.overlay && centerPinned(stage.preset)){ next = 'center_widget'; stage.centerTaken = true; }
   const dim = stage.preset && !stage.overlay ? 1 - Math.min(1, Math.max(0.08, Number(stage.preset.brightness) || 1)) : 0;
   const shade = document.getElementById('sceneDim');
   if (shade.style.opacity !== String(dim)) shade.style.opacity = String(dim);
@@ -40,8 +42,8 @@ function refreshStage(){
 // what a state looks like right now: resting with a timer running shows the countdown, not the clock
 // a widget he put in the center holds it through a conversation (her ring docks small at the
 // bottom); otherwise the clock or the music rests there, and her ring takes the middle to talk
-function centerPinned(){
-  return GlassWidgets.candidates(widgetInputs('ambient'), Date.now()).some(w => w.size === 'large');
+function centerPinned(preset){
+  return GlassWidgets.candidates(widgetInputs('ambient', preset), Date.now()).some(w => w.size === 'large');
 }
 const sceneFor = state => {
   const sc = STATE_SCENE[state] || 'ambient', held = sc !== 'off' && centerPinned();

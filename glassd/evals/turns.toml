@@ -395,8 +395,7 @@ tools = ["configure_widget"]
 
 [[case]]
 say = "Show my agenda"
-route = "model"
-tools = ["configure_widget"]
+route = "rule: show my agenda"
 
 [[case]]
 say = "Leave a note that the plants need water"

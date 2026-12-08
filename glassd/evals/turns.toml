@@ -999,3 +999,11 @@ route = "rule: show my widgets"
 say = "The widget list is still up."
 route = "model"
 tools = []
+
+[[case]]
+say = "Show my agenda full screen."
+route = "rule: show my agenda"
+
+[[case]]
+say = "Show my agenda on the shelf."
+route = "model"

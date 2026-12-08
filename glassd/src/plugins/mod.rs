@@ -13,8 +13,6 @@ mod dashboards;
 mod eats;
 mod hermes;
 mod holiday;
-#[cfg(feature = "outfits")]
-mod outfits;
 mod pictures;
 #[cfg(feature = "sonos")]
 mod sonos;
@@ -42,8 +40,6 @@ pub fn builtin(cfg: &Config, hermes: Option<crate::hermes::Hermes>) -> Vec<Arc<d
     all.push(Arc::new(sonos::Sonos(crate::sonos::Sonos::new(&cfg.sonos))));
     #[cfg(feature = "eats")]
     all.push(Arc::new(eats::Eats(cfg.eats.clone())));
-    #[cfg(feature = "outfits")]
-    all.push(Arc::new(outfits::Outfits));
     #[cfg(feature = "prometheus")]
     all.push(Arc::new(dashboards::Prometheus));
     #[cfg(feature = "pulse")]

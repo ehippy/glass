@@ -30,7 +30,6 @@ Built-in plugins in `glassd/src/plugins/`:
 | `things` | `todo` | the to-do widget, the morning brief's to-dos | `things` |
 | `sonos` | `music` | the now-playing widget and its cover | `sonos` |
 | `eats` | `geekpadeats` | | `eats` |
-| `outfits` | `outfit` | | `outfits` |
 | `prometheus` | | `readouts.toml` widgets | `prometheus` |
 | `pulse` | | the Pulse widgets | `pulse` |
 
@@ -49,7 +48,7 @@ To turn off a plugin that's compiled in, for one mirror:
 
 ```toml
 [plugins]
-disabled = ["outfits", "eats"]
+disabled = ["pulse", "eats"]
 ```
 
 A small model chooses between every tool it's offered, so leave out what the household doesn't

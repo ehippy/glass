@@ -560,7 +560,7 @@ pub const CORE_TOOLS: [&str; 35] = [
 /// Where each tool sits in her offer. The model reads the list in order, and the descriptions
 /// lean on each other ("not the Sonos: that's the music tool"), so the order the evals were tuned
 /// against holds whichever plugins are installed; a tool not named here (an MCP server's) goes last.
-const OFFER_ORDER: [&str; 42] = [
+const OFFER_ORDER: [&str; 41] = [
     "get_center",
     "configure_center",
     "show_widget",
@@ -590,7 +590,6 @@ const OFFER_ORDER: [&str; 42] = [
     "show_picture",
     "wikipedia",
     "get_weather",
-    "outfit",
     "remember",
     "edit_memory",
     "forget_memory",
@@ -750,16 +749,12 @@ impl Tools {
     pub fn hub(&self) -> &Hub {
         &self.hub
     }
-    #[cfg_attr(not(any(feature = "eats", feature = "outfits")), allow(dead_code))]
+    #[cfg_attr(not(feature = "eats"), allow(dead_code))]
     pub fn widgets(&self) -> &crate::widgets::Widgets {
         &self.widgets
     }
     pub fn art(&self) -> Option<&crate::art::Art> {
         self.art.as_ref()
-    }
-    #[cfg_attr(not(feature = "outfits"), allow(dead_code))]
-    pub fn weather(&self) -> &config::Weather {
-        &self.weather
     }
 
     /// Runs another tool from inside one, without logging it as a call of its own (the bare
@@ -2465,38 +2460,6 @@ mod tests {
                 match_rule(&rules.rules, &w(said)).and_then(|r| r.tool.as_deref()),
                 Some("get_weather"),
                 "{said:?}"
-            );
-        }
-    }
-
-    #[test]
-    #[cfg(feature = "outfits")]
-    fn wardrobe_asks_are_recognized_as_commands_by_the_nudge() {
-        // issue #62: the fake-save class is caught only if the sentence reads as a command to
-        // the last-round nudge — which is action_hints(), the core's and the outfits plugin's, so
-        // every wardrobe shape must appear in it, not just hope that the tool description convinces the model
-        let hints = action_hints();
-        for said in [
-            "add the charcoal hoodie kit to my outfits",
-            "remove the fleece kit from my outfits",
-            "show my outfits",
-            "I'll wear that one",
-            "wear that kit today",
-        ] {
-            assert!(hints.iter().any(|h| said.to_lowercase().contains(h.as_str())), "the nudge would miss: {said:?}");
-        }
-        // ordinary talk in front of a mirror must stay out of the silent round (review on #63:
-        // bare "wear" matched wearing/swear/underwear, and a baited model edits the wardrobe)
-        for said in [
-            "I'm wearing the blue one",
-            "I swear it's cold",
-            "I know what to wear",
-            "how's the kitchen",
-            "where are my underwear",
-        ] {
-            assert!(
-                !hints.iter().any(|h| said.to_lowercase().contains(h.as_str())),
-                "the nudge would bait on: {said:?}"
             );
         }
     }

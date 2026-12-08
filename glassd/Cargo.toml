@@ -9,11 +9,10 @@ edition = "2024"
 # A plugin compiled in can still be turned off for one mirror with [plugins] disabled in glassd.toml.
 [features]
 default = ["household"]
-household = ["things", "sonos", "eats", "outfits", "pulse", "prometheus"]
+household = ["things", "sonos", "eats", "pulse", "prometheus"]
 things = []      # Things 3's Today list through things.http
 sonos = []       # Sonos speakers: the music tool and the now-playing widget
 eats = []        # Geekpad Eats: dinners and the King Soopers cart
-outfits = []     # the spoken wardrobe and weather-fitted picks
 pulse = []       # the Pulse dashboard widgets
 prometheus = []  # readouts.toml widgets from Prometheus
 

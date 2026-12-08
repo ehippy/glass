@@ -22,12 +22,6 @@ examples = ["Holiday mode on", "Turn off the Christmas lights", "Holiday mode au
 more = ["Is holiday mode on?", "Deck the halls", "Show me the Halloween look", "Birthday mode"]
 
 [[group]]
-name = "Outfits"
-plugin = "outfits"
-examples = ["What should I wear?", "Add the fleece kit to my outfits.", "I'll wear that one."]
-more = ["What should I wear tomorrow?", "Show my outfits.", "Remove the fleece kit."]
-
-[[group]]
 name = "Dinner & groceries"
 plugin = "eats"
 examples = ["What's for dinner?", "We're out of tortillas", "Add salsa to the cart"]

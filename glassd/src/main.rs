@@ -37,8 +37,6 @@ mod mqtt;
 mod net;
 mod news;
 mod notify;
-#[cfg(feature = "outfits")]
-mod outfits;
 mod picture;
 mod plugin;
 mod plugins;

@@ -28,7 +28,6 @@ barge_in = true          # talk over her to interrupt (echo-cancelled mic stays 
 ambient_minutes = 30     # quiet minutes in ambient before the screen goes off; 0 = never
 rules_file = "rules.toml" # instant commands without the LLM; edit while running
 abilities_file = "abilities.toml" # voice-command examples and ambient hints; edit while running
-outfits_file = "outfits.json" # the wardrobe he keeps by voice (outfits); the worn ledger is outfits.worn beside it
 ambient_tips = true      # now and then, a quiet "try saying..." under the resting clock
 memory_file = "memory.md" # what she remembers, one fact per line; she writes it, you can edit it
 log_dir = "logs"          # one JSON line per turn (heard, rule or agent, tool calls, reply, flags)
@@ -255,7 +254,7 @@ event_bus = "127.0.0.1:8765"
 
 [plugins]
 # What she can do beyond her core, as plugins (PLUGINS.md). The household's own (things, sonos, eats,
-# outfits, pulse, prometheus) are cargo features, all built by default; list any here to
+# pulse, prometheus) are cargo features, all built by default; list any here to
 # leave it out of this mirror: no tools, no help group, no rules, no pollers. Every tool she's
 # offered is one more for a small model to choose between, so leave out what isn't used.
 disabled = []

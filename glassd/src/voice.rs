@@ -2053,7 +2053,7 @@ pub async fn agent_loop(
         if wants_action && !asked && false_done(&held, &said) {
             nudge += "You told the user it's done, but nothing happened: only a tool can do it. Call the tool that does what they asked now. ";
         } else if wants_action {
-            nudge += "If the user asked you to do something (show something, change your mode or captions, a timer, the weather, the wardrobe, or widgets including pinning and hiding), call that tool now. ";
+            nudge += "If the user asked you to do something (show something, change your mode or captions, a timer, the weather, or widgets including pinning and hiding), call that tool now. ";
         }
         if wants_soul {
             nudge += "If the user asked for a lasting change in how you act, call update_soul now. ";

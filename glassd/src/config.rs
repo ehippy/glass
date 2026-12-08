@@ -80,9 +80,6 @@ pub struct Config {
     pub news: News,
     pub widget_rotations: Vec<WidgetRotation>,
     pub scenes_file: PathBuf,
-    /// The wardrobe he keeps by voice, one JSON file (see outfits.rs); the worn ledger is
-    /// `outfits.worn` beside it. A missing file is an empty shelf, not an error.
-    pub outfits_file: PathBuf,
     pub eats: Eats,
     /// Hermes on this Pi, the agent she hands questions and errands to (see hermes.rs).
     pub hermes: crate::hermes::Config,
@@ -669,7 +666,6 @@ impl Default for Config {
             news: News::default(),
             widget_rotations: Vec::new(),
             scenes_file: "saved-scenes.json".into(),
-            outfits_file: "outfits.json".into(),
             eats: Default::default(),
             hermes: Default::default(),
             plugins: Default::default(),
@@ -778,7 +774,6 @@ impl Config {
             Some(&mut cfg.web.favorites_file),
             Some(&mut cfg.things.credentials_file),
             Some(&mut cfg.scenes_file),
-            Some(&mut cfg.outfits_file),
             cfg.eats.token_file.as_mut(),
             cfg.hermes.key_file.as_mut(),
             cfg.hermes.instructions_file.as_mut(),

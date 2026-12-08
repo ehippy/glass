@@ -21,7 +21,20 @@
   const q = new URLSearchParams(location.search);
   document.documentElement.style.setProperty('--turn', (+q.get('turn') || 90) + 'deg');
   q.delete('turn');
-  document.getElementById('mirror').src = '/pixels.html' + (q.size ? '?' + q : '');
+  const frame = document.getElementById('mirror'), src = '/pixels.html' + (q.size ? '?' + q : '');
+  frame.src = src;
+  // The mirror page reloads itself when its files change. If glassd is restarting just then, the
+  // frame lands on the browser's own error page, where none of our code runs to try again: the glass
+  // stayed grey after a release. That page is another origin, so reading its address throws. Seen
+  // twice in a row (once can be a load in progress), load the mirror again as soon as glassd answers.
+  let lost = 0;
+  setInterval(async () => {
+    let up = false;
+    try { up = frame.contentWindow.location.pathname === '/pixels.html'; } catch (e) {}
+    lost = up ? 0 : lost + 1;
+    if (lost < 2) return;
+    try { if ((await fetch('/health', {cache: 'no-store'})).ok){ lost = 0; frame.src = src; } } catch (e) {}
+  }, 3000);
 </script>
 </body>
 </html>

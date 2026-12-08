@@ -13,7 +13,6 @@ when it changes something he can notice or ask about.
 ## 2026-12-07
 - Full-screen web sites now come up turned for the glass: "show me the Times" reads upright, the way videos already did, and the panel straightens itself back when the page closes
 - Full-screen sites are no longer recolored: one with its own dark look still uses it, and the rest, like the Times, show as designed
-
 - She is much less likely to say a command worked when nothing happened: she tries again, or says so
 - She knows when a web site covers the glass, and closes it by name or with "close the browser"
 - Say "set the volume to forty" and it happens right away

@@ -29,6 +29,11 @@ impl Plugin for Web {
         Box::pin(crate::web::act(args))
     }
 
+    /// The full-screen window: the page beneath it doesn't know it's covered.
+    fn holds_screen(&self) -> bool {
+        crate::web::window_title().is_some()
+    }
+
     /// The headlines widget, from the saved pages' feeds.
     fn start(&self, host: &Host) {
         tokio::spawn(crate::news::run(

@@ -213,7 +213,7 @@ function handleLive(m){
   else if (m.t === 'not_for_me'){ fxShrug(); }
   else if (m.t === 'thinking'){ thinkOpen = 1; }
   else if (m.t === 'sky'){ skyNow = m; if (cur === 'ambient') uploadScene(true); else if (syncWidgets()) uploadTargets(); }
-  else if (m.t === 'agenda'){ agendaLive = m.events || []; if (syncWidgets()) uploadTargets(); }
+  else if (m.t === 'agenda'){ agendaLive = m.events || []; if (cur === 'widget') renderBig(); if (syncWidgets()) uploadTargets(); }
   else if (m.t === 'pop'){ showPop(m); }
   else if (m.t === 'web'){ webShow(m); }
   else if (m.t === 'network'){ networkLive = m.issues || []; if (syncWidgets()) uploadTargets(); }

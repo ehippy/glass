@@ -112,6 +112,13 @@ pub fn cover() -> Option<u64> {
     matches!(w.child.try_wait(), Ok(None)).then(|| w.panel)
 }
 
+/// What the full-screen window shows, while it's up. The page under it can't report it.
+pub fn window_title() -> Option<String> {
+    let mut slot = WEB.get()?.window.lock().unwrap();
+    let w = slot.as_mut()?;
+    matches!(w.child.try_wait(), Ok(None)).then(|| w.title.clone())
+}
+
 /// Closes the window on "clear the screen" and when the mirror goes off, like the framed page.
 async fn follow(hub: Hub) {
     let mut rx = hub.subscribe();
@@ -564,18 +571,50 @@ pub fn feeds(file: &PathBuf) -> Vec<(String, String)> {
         .collect()
 }
 
+/// "Close the New York Times", "close the browser": the page that's up, by its name and what
+/// people call a browser. Only while one is up, so the same words can mean a widget otherwise.
+fn close_rule(names: &[String]) -> crate::agent::Rule {
+    let mut phrases = Vec::new();
+    for name in names.iter().map(String::as_str).chain(["browser", "web browser", "full screen browser", "full screen web browser", "site", "full screen page"]) {
+        let name = spoken_name(name);
+        for verb in ["close", "take down", "get rid of", "exit"] {
+            phrases.push(format!("{verb} {name}"));
+            phrases.push(format!("{verb} the {name}"));
+        }
+    }
+    crate::agent::Rule {
+        phrases,
+        tool: Some("web".into()),
+        args: Some(json!({"action": "close"})),
+        push_after: vec!["and".into()],
+        kill_words: ["don't", "dont", "not", "never"].map(String::from).to_vec(),
+        ..Default::default()
+    }
+}
+
+/// A page's name as it's said: lower case, no punctuation, no leading "the".
+fn spoken_name(name: &str) -> String {
+    let n: String =
+        name.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == ' ' { c } else { ' ' }).collect();
+    let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
+    n.strip_prefix("the ").unwrap_or(&n).to_string()
+}
+
 /// A rule per saved page: "show / open / pull up / bring up / put up [me] [the] <name or alias>".
 pub fn favorite_rules() -> Vec<crate::agent::Rule> {
     let Some(web) = WEB.get() else { return Vec::new() };
     let Ok(favs) = favorites(&web.cfg.favorites_file) else { return Vec::new() };
+    let up = window_title().or_else(|| web.shown().and_then(|m| m["title"].as_str().map(String::from)));
+    let close = up.map(|title| {
+        let mut names = vec![title.clone()];
+        names.extend(favs.iter().filter(|f| f.name == title).flat_map(|f| f.aliases.iter().cloned()));
+        close_rule(&names)
+    });
     favs.iter()
         .map(|f| {
             let mut phrases = Vec::new();
             for n in std::iter::once(&f.name).chain(&f.aliases) {
-                let n: String =
-                    n.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == ' ' { c } else { ' ' }).collect();
-                let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
-                let bare = n.strip_prefix("the ").unwrap_or(&n).to_string();
+                let bare = spoken_name(n);
                 for verb in ["show", "show me", "open", "pull up", "bring up", "put up", "put on"] {
                     for name in [bare.clone(), format!("the {bare}")] {
                         phrases.push(format!("{verb} {name}"));
@@ -598,6 +637,7 @@ pub fn favorite_rules() -> Vec<crate::agent::Rule> {
                 kill_words: Vec::new(),
             }
         })
+        .chain(close)
         .collect()
 }
 
@@ -709,6 +749,18 @@ mod tests {
         assert!(find(&f, "the weather radar").is_none());
         assert_eq!(f[0].zoom, Some(0.7));
         assert!(f[1].full_screen && !f[0].full_screen);
+    }
+
+    #[test]
+    fn the_page_up_closes_by_name_or_as_the_browser() {
+        let rules = [close_rule(&["The Daily Paper".into(), "the paper".into()])];
+        let hit = |t: &str| crate::agent::match_rule(&rules, &crate::voice::words(t).collect::<Vec<_>>()).is_some();
+        for t in ["close the daily paper", "Close the paper.", "close the browser", "close the full screen web browser"] {
+            assert!(hit(t), "{t}");
+        }
+        for t in ["don't close the browser", "close the paper and show the weather", "close the weather", "open the paper"] {
+            assert!(!hit(t), "{t}");
+        }
     }
 
     #[test]

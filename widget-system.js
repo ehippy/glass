@@ -99,6 +99,20 @@
     const d = new Date(ms), h = d.getHours() % 12 || 12;
     return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
   }
+  // "weather tomorrow" answers with tomorrow's high: it must never wear today's name, in the corner
+  // or the catalog. The sky's current reading rides in instead, if there is one.
+  function todayWeather(s){
+    if (s.weather?.when !== 'tomorrow') return s.weather;
+    if (!Number.isFinite(s.sky?.temp)) return null;
+    return {temp:Math.round(s.sky.temp), label:(s.sky.label || 'outside').replace(/^./, c=>c.toUpperCase()), icon:s.sky.icon};
+  }
+  // the calendar ahead as a list, for the shelf, a corner or the full screen
+  function agendaList(agenda, now, rows){
+    const events = (agenda || []).filter(e => (e.end_ms || e.start_ms) > now).sort((a,b) => a.start_ms - b.start_ms);
+    // once it reaches past today the list isn't "Today" anymore, and it has room for more rows
+    return {label:events.some(e => e.day > 0) ? 'Up next' : 'Today',
+      items:events.slice(0, rows).map(e => ({text:e.title, value:agendaWhen(e,now)}))};
+  }
   // when an agenda event is on: today is just a time; later days carry their short weekday,
   // which is all the value column has room for (a full "Tomorrow 10:30 AM" gets ellipsized on
   // a half-shelf). Payloads without a weekday fall back to the long word.
@@ -151,12 +165,7 @@
     });
     const boardShowsNow = skyHours.length > 0 && skyWeek.length === 0;
     const weatherPinned = !!prefs['local/weather']?.pinned;
-    // "weather tomorrow" answers with tomorrow's high — it must never sit in the corner
-    // wearing today's name; the sky's current reading rides in instead, if there is one
-    const today = s.weather && s.weather.when === 'tomorrow'
-      ? (Number.isFinite(s.sky?.temp)
-        ? {temp:Math.round(s.sky.temp), label:(s.sky.label || 'outside').replace(/^./, c=>c.toUpperCase()), icon:s.sky.icon} : null)
-      : s.weather;
+    const today = todayWeather(s);
     if (today && (s.weatherUntil > now || weatherPinned) && s.scene !== 'weather' && (weatherPinned || !boardShowsNow)){
       add('local/weather', 'stat', 'ambient', 'top-right',
         {value:`${today.temp}°`, label:today.label, icon:today.icon});
@@ -194,10 +203,7 @@
       // only an event starting soon counts as soon — tomorrow's all-day holiday starts at
       // midnight and must not pull the list to the activity tier at 11:45 PM
       const soon = events[0].start_ms - now <= 15 * 60000 && events[0].start_ms > now && !events[0].all_day;
-      // once it reaches past today the list isn't "Today" anymore, and it has room for more rows
-      const ahead = events.some(e => e.day > 0);
-      add('local/agenda', 'list', soon ? 'activity' : 'ambient', 'bottom-right', {label:ahead ? 'Up next' : 'Today',
-        items:events.slice(0, 8).map(e => ({text:e.title, value:agendaWhen(e,now)}))});
+      add('local/agenda', 'list', soon ? 'activity' : 'ambient', 'bottom-right', agendaList(events, now, 8));
     }
     // the network, only while something's wrong (glassd net.rs): offline can't be hidden
     const net = s.network || [];
@@ -271,10 +277,10 @@
     const live = new Map(s.external.filter(w=>w.expires_ms>now).map(w=>[`sender/${w.source}/${w.id}`,w]));
     const timer = s.timers.find(t=>t.ends_ms>now), note = s.notes[0];
     const forecastHigh = s.sky?.week?.[0]?.hi ?? s.sky?.hours?.[0]?.temp;
-    const event = (s.agenda || []).find(e => (e.end_ms || e.start_ms) > now);
+    const event = (s.agenda || []).find(e => (e.end_ms || e.start_ms) > now), weather = todayWeather(s);
     const builtin = {
       'local/timer': timer && {preview:countdownText(timer.ends_ms,now),detail:timer.label},
-      'local/weather': s.weather && {preview:`${s.weather.temp}°`,detail:s.weather.label},
+      'local/weather': weather && {preview:`${weather.temp}°`,detail:weather.label},
       'local/notes': note && {preview:note.title,detail:note.body || note.from},
       'local/forecast': forecastHigh != null && {preview:forecastHigh+'°'},
       'local/agenda': event && {preview:event.title},
@@ -542,7 +548,7 @@
     const artY = top + (height - cover - separation - text) / 2;
     return {artY, cover, textY:artY + cover + separation, textHeight:text};
   }
-  const api = {TIERS,SLOTS,SHELF,CENTER,CENTER_KINDS,SHELF_SCENES,ROW_MS,SIZES,DEFAULT_SIZE,EXTERNAL_KINDS,DWELL_MS,candidates,smallForm,Scheduler,countdownText,wrapText,catalog,widgetTemplates,layoutSlots,nowPlayingLayout};
+  const api = {TIERS,SLOTS,SHELF,CENTER,CENTER_KINDS,SHELF_SCENES,ROW_MS,SIZES,DEFAULT_SIZE,EXTERNAL_KINDS,DWELL_MS,candidates,smallForm,Scheduler,countdownText,agendaList,wrapText,catalog,widgetTemplates,layoutSlots,nowPlayingLayout};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GlassWidgets = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

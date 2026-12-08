@@ -13,7 +13,7 @@ function page(now){
     : k === 'measureText' ? s => ({width: s.length * 80}) : k in o ? o[k] : () => {}, set: (o, k, v) => { o[k] = v; return true; }});
   const clock = {now}, RealDate = Date;
   class FakeDate extends RealDate { constructor(...a){ super(...(a.length ? a : [clock.now])); } static now(){ return clock.now; } }
-  const ctx = vm.createContext({console, Date: FakeDate, document: {createElement: () => ({getContext: () => g2d})}, clock});
+  const ctx = vm.createContext({console, window: {}, Date: FakeDate, document: {createElement: () => ({getContext: () => g2d})}, clock});
   vm.runInContext(`const rnd = Math.random, TEX = 256, HOLI_N = TEX * 12, HOLI_START = TEX * 4, aspect = 0.5625, targetTex = null;
     const buf = new Float32Array((HOLI_START + HOLI_N + 8) * 4), PALETTE_FLAT = new Float32Array(48), live = {state: 'ambient'};
     const gl = new Proxy({}, {get: () => () => {}}), away = (a, b) => { for (let i = a; i < b; i++) buf[i*4+3] = 4; };
@@ -55,6 +55,19 @@ test('the last minute of the year takes the clock\'s place, and gives it back', 
   p.run(`cur = 'ambient'; music = null`);
   p.go(60); assert.equal(p.run('holiCenter'), true);            // the new year, after midnight
   p.go(125); assert.equal(p.run('holiCenter'), false);
+});
+
+test('a widget in the middle steps aside and comes back; a conversation or a video keeps it', () => {
+  const p = page(+new Date(2027, 5, 1, 12));
+  const widgets = read('widgets.js').match(/function activeWidgets\(\)\{[\s\S]*?\n\}/)[0];
+  p.run(`cur = 'center_widget'; var stage = {}, widgetRotations = [], widgetInputs = () => ({}), GlassWidgets = {candidates: () => []},
+    widgetScheduler = {select: () => [{slot: 'center'}, {slot: 'shelf'}]}; ${widgets}`);
+  p.run(`holidaySet('birthday', 'Ada')`);
+  p.go(1); assert.equal(p.run('activeWidgets().map(w => w.slot).join()'), 'shelf');
+  p.run(`live.state = 'listen'`); p.go(1); assert.equal(p.run('activeWidgets().map(w => w.slot).join()'), 'center,shelf');
+  p.run(`live.state = 'ambient'`); p.go(1); assert.equal(p.run('holiCenter'), true);
+  p.run(`var glassVideo = window.glassVideo = {active: () => true}`); p.go(1); assert.equal(p.run('holiCenter'), false);
+  p.run(`window.glassVideo = null`); p.go(30); assert.equal(p.run('activeWidgets().map(w => w.slot).join()'), 'center,shelf');
 });
 
 test('a birthday greets whoever wakes the glass, and the same message again changes nothing', () => {

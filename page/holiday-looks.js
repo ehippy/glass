@@ -189,8 +189,10 @@ HOLIDAY_MOVING.piday = () => {
   return {
     palette: [[1, 0.78, 0.25], [0.45, 0.8, 1], [0.7, 0.6, 1], [0.4, 1, 0.8], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]],
     step({t, dt, since, mid}){
+      // round the clock or round her; a widget in the middle gives them its place for a little while
+      const borrow = cur === 'center_widget' && since < 20;
       stamp(sign, 0, 0.925, 1, 1, 0.05 * Math.sin(t * 0.6), 2.4, 0);
-      if (mid < 0.02) return;
+      if (mid < 0.02) return borrow;
       cy += ((HER_SCENES.includes(cur) ? lift : 0.17) - cy) * Math.min(1, dt * 3);
       const n = PI.length, turn = t * 0.06, shown = ease(since, 0, 4) * (n + 3), rx = Math.min(0.47, aspect * 0.88), ry = 0.31;
       for (let k = 0; k < n; k++){
@@ -199,6 +201,7 @@ HOLIDAY_MOVING.piday = () => {
         const run = Math.exp(-Math.pow(((t * 5) % (n * 2) - k) / 2.2, 2));
         stamp(glyph[PI[k]], Math.cos(a) * rx, cy + Math.sin(a) * ry, 1, 1, 0, (1.8 + 2 * run) * on * mid, k < 2 ? 0 : 1 + k % 3);
       }
+      return borrow;
     }
   };
 };
@@ -232,7 +235,7 @@ HOLIDAY_MOVING.maythe4th = () => {
 
 // ---------- Halloween ----------
 // Bats asleep along the top, who scatter when someone walks up and come back to hang; fog and a
-// jack-o'-lantern along the bottom; and, rarely, something in the dark part of the glass looks back.
+// jack-o'-lantern along the bottom; and, rarely, the middle of the glass goes dark and something looks back.
 HOLIDAY_MOVING.halloween = () => {
   const both = (g, draw) => { for (const s of [1, -1]){ g.save(); g.scale(s, 1); draw(g); g.restore(); } };
   const poly = (g, ps) => { g.beginPath(); ps.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
@@ -290,15 +293,16 @@ HOLIDAY_MOVING.halloween = () => {
       // the lantern, its candle guttering
       const flame = 0.8 + 0.2 * Math.sin(t * 9) * Math.sin(t * 5.3) + 0.15 * (hash1(Math.floor(t * 11)) - 0.5), px = aspect * 0.66, py = -0.922, r = 0.066;
       stamp(shell, px, py, r * 1.1, r, 0, 1.7, 1); stamp(stem, px, py, r, r, 0, 2, 4); stamp(face, px, py, r * 1.1, r, 0, 3.4 * flame, 2);
-      // the eyes: only over an empty middle, a few minutes apart
-      if (t > eyes.at + 7){ eyes.at = t + 90 + rnd() * 200; }
+      // the eyes, minutes apart: the middle of the glass goes dark, and then they open
+      if (t > eyes.at + 7){ eyes.at = t + 240 + rnd() * 400; }
       else if (t > eyes.at && free){
-        if (t - eyes.at < 0.1){ eyes.x = (rnd() - 0.5) * aspect * 0.9; eyes.y = -0.07 - rnd() * 0.05; }
-        const a = t - eyes.at, blink = 1 - ease(a, 2.6, 2.7) * (1 - ease(a, 2.78, 2.9)) - ease(a, 4.4, 4.5) * (1 - ease(a, 4.58, 4.7));
-        const open = ease(a, 0, 1.2) * (1 - ease(a, 6, 6.5)) * Math.max(0, blink), look = 0.004 * Math.sin(a * 1.4);
+        if (t - eyes.at < 0.1){ eyes.x = (rnd() - 0.5) * aspect * 0.9; eyes.y = 0.05 + rnd() * 0.2; }
+        const a = t - eyes.at - 0.8, blink = 1 - ease(a, 2.6, 2.7) * (1 - ease(a, 2.78, 2.9)) - ease(a, 4.4, 4.5) * (1 - ease(a, 4.58, 4.7));
+        const open = ease(a, 0, 1.2) * (1 - ease(a, 5.6, 6.1)) * Math.max(0, blink), look = 0.004 * Math.sin(a * 1.4);
         if (open > 0.03) for (const e of [-1, 1]){
           for (let k = 0; k < lid.length; k += 2) if (Math.abs(lid[k] * 0.026 - look) > 0.0045) dot(eyes.x + e * 0.045 + lid[k] * 0.026, eyes.y + lid[k+1] * 0.026 * open + e * lid[k] * 0.006, 2.6 * Math.min(1, open * 2), 5);
         }
+        return true;
       }
     }
   };

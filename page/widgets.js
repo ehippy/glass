@@ -29,7 +29,8 @@ function activeWidgets(){
   if (cur === 'widget_layout' || cur === 'weather_week' || cur === 'wiki' || cur === 'picture' || cur === 'widget_catalog') return [];
   const now = Date.now();
   const preset = stage.overlay ? null : stage.preset;
-  return widgetScheduler.select(GlassWidgets.candidates(widgetInputs(cur, preset), now), now, preset ? [] : widgetRotations);
+  const chosen = widgetScheduler.select(GlassWidgets.candidates(widgetInputs(cur, preset), now), now, preset ? [] : widgetRotations);
+  return holiCenter ? chosen.filter(w => w.slot !== 'center') : chosen;   // a holiday look has the middle for a moment
 }
 const catalogPanel = document.getElementById('widgetCatalog');
 const catalogEntries = catalogPanel.querySelector('.entries');

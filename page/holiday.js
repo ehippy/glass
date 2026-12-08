@@ -43,13 +43,14 @@ function holidaySet(look, name){
 
 // ---------- looks that move ----------
 // name -> ({name}) => {palette, step(s)}: holiday-looks.js fills it. step() draws one frame with
-// dot(); s is {t, dt: seconds, since: seconds since someone walked up, free: the middle of the
-// glass is empty or only the clock's, mid: 0..1, faded in while the middle is the clock's or hers}.
-// It returns true while it wants the middle to itself, and the resting clock steps aside.
+// dot(); s is {t, dt: seconds, since: seconds since someone walked up, free: at rest, with no
+// music or video in the middle of the glass, mid: 0..1, faded in while the middle is the clock's,
+// hers or the look's own}. It returns true while it wants the middle to itself: the resting clock, or
+// the widget put there, steps aside until it's done.
 const HOLIDAY_MOVING = {};
 const HER_SCENES = ['listen', 'think', 'speak'];
 let holiMove = null, holiNext = 0, holiMid = 0;
-let holiCenter = false;                 // a look has the clock's place (build() in scenes.js)
+let holiCenter = false;                 // a look has the middle (build() in scenes.js, activeWidgets() in widgets.js)
 function holidayCenter(on){
   if (holiCenter === on) return;
   holiCenter = on;
@@ -70,8 +71,9 @@ function holidayStep(dt){
   m.scene = cur; m.state = state;
   if (cur === 'off' && holiOn < 0.003) return;
   m.t += dt;
-  const free = cur === 'ambient' || (cur === 'now_playing' && !nowPlaying());
-  holiMid += ((free || HER_SCENES.includes(cur) ? 1 : 0) - holiMid) * Math.min(1, dt * 3);
+  const empty = cur === 'ambient' || (cur === 'now_playing' && !nowPlaying());
+  const free = empty || (cur === 'center_widget' && !state && !(window.glassVideo && glassVideo.active()));
+  holiMid += ((empty || holiCenter || HER_SCENES.includes(cur) ? 1 : 0) - holiMid) * Math.min(1, dt * 3);
   holiNext = 0;
   const center = m.step({t: m.t, dt, since: m.t - m.seen, free, mid: holiMid});
   holidayCenter(!!center && free);

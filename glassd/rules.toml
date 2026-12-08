@@ -756,17 +756,3 @@ args = { what = "week" }
 match = ["show the grocery cart", "show my grocery cart", "what's in the grocery cart"]
 tool = "geekpadeats"
 args = { what = "cart" }
-
-# ---- outfits (issue #57): the getting-dressed asks answer at once from his saved kits. The
-# wardrobe writes (add, remove, wore) carry his words about the kit, so they stay with the model.
-# push_after sends any ask about a time beyond now — tomorrow, tonight, Friday, the weekend — and
-# any occasion-shaped ask ("... to the wedding", "... for work") to the model, which has the
-# tool's tomorrow form and can say what it doesn't know; a rule answering "what should I wear on
-# Friday" with today's weather would be a confident lie (review on #59). kill_words leave a
-# negation with the model, same shape as the #26 hide rules.
-[[rule]]
-match = ["what should i wear", "what do i wear", "what to wear", "pick an outfit", "suggest an outfit", "outfit suggestion", "outfit ideas"]
-tool = "outfit"
-args = { action = "suggest" }
-push_after = ["tomorrow", "tonight", "later", "next", "this", "on", "to", "for", "and"]
-kill_words = ["don't", "dont", "not", "never", "no", "stop", "know"]

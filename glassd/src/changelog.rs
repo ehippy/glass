@@ -106,7 +106,8 @@ mod tests {
         assert_eq!(spoken, "What's new on the glass. December 4: the wardrobe speaks. ");
         // a file that isn't a changelog doesn't hijack the voice
         fs::write(&path, "just some readme").unwrap();
-        assert!(recent(Some(&path), 3, 3).contains("camera"), "falls back to the baked-in copy");
+        // (compared to the baked-in copy itself: a word from an old day ages out as new days land)
+        assert_eq!(recent(Some(&path), 3, 3), recent(None, 3, 3), "falls back to the baked-in copy");
         fs::remove_file(&path).unwrap();
         fs::remove_dir(&dir).unwrap();
     }

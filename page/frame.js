@@ -7,7 +7,7 @@ const EMPTY = gl.createVertexArray();
 gl.bindVertexArray(EMPTY);
 
 let last = performance.now(), angle = 0, rotNow = 0, pulseAmt = 0, tAll = 0;
-let brightNow = 1, lastMinute = new Date().getMinutes(), dark = false, lastOnset = 0, lastSecond = 0;
+let brightNow = 1, lastMinute = new Date().getMinutes(), dark = false, lastOnset = 0, lastSecond = 0, bigGalleryAt = null;
 let breathPhase = 0, night = nightFactor(), lightningT = 10;
 let fpsT = 0, fpsN = 0, fps = 0;
 
@@ -223,7 +223,15 @@ function tick(now){
   if (second !== lastSecond){
     lastSecond = second;
     night = nightFactor();
-    if (cur === 'widget' && bigWidget()?.kind === 'countdown') renderBig();
+    if (cur === 'widget'){
+      const big = bigWidget();
+      if (big?.kind === 'countdown') renderBig();
+      // a gallery turns to its next picture
+      else if (big?.kind === 'gallery'){
+        const k = GlassWidgets.galleryAt(big, Date.now())?.k;
+        if (k !== bigGalleryAt){ bigGalleryAt = k; renderBig(); }
+      }
+    }
     // a long inbox turns a screenful every 14 s
     if (cur === 'notes' && notesPages > 1 && second % 14 === 0){ notesPage = (notesPage + 1) % notesPages; uploadScene(true); }
     if (cur === 'timer'){

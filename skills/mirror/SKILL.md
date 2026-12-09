@@ -11,7 +11,7 @@ to deliver them from what she's doing and the time of day; you only say how much
 
 - URL: `$GLASS_URL`, default `http://glass-pi.local:8000` (glassd runs on the mirror's own Pi)
 - Token: `$GLASS_TOKEN`, your own, made for you on the Pi (`~/glass/glassd`) with
-  `glassd token add <your-name> notify widgets` (plus `ask`, `display`... only if you need them).
+  `glassd token add <your-name> notify widgets` (plus `pictures`, `ask`, `display`... only if you need them).
   It decides who you are: your notes are from that name and your widgets live under it.
   On the Pi itself no token is needed. Never print it, paste it into chat, or commit it.
 
@@ -41,6 +41,7 @@ isn't you (leave `from` out and it's your token's name); 400 = missing title.
 | `key` | **always set one.** A new note with the same from + key replaces the old one instead of stacking (`build`, `garage`, `deploy-api`) |
 | `ttl` | seconds until it's stale; default 3600, max a week. Pick what matches reality |
 | `critical` | urgent even during quiet hours (22:30-07:00). Almost never: someone's safety, water/fire/freezer, a door left open overnight |
+| `art` | a picture you uploaded first: `"@<name>"` (see [Pictures](#pictures)). The note takes the whole shelf, the picture beside its words, and shows above its body full screen |
 
 ### Picking a level
 
@@ -102,6 +103,33 @@ you to make her say something.
   changes, cleared when done.
 - Don't use `urgent` to get attention for something that can wait an hour.
 
+## Pictures
+
+For a picture nobody else can reach: your screenshot of what you built, a photo from the house's
+own network. Needs the `pictures` scope. Anything at a public link doesn't belong here; it comes
+through one of glassd's built-ins. Charts and text don't either: the widget kinds draw those.
+
+```sh
+# upload (JPEG, PNG or WebP, 8 MB at most); glassd re-encodes it and keeps it on the Pi
+curl -s -X PUT "$GLASS_URL/api/pictures/claude/settings-page?ttl=86400" \
+  -H "Authorization: Bearer $GLASS_TOKEN" --data-binary @shot.png
+# → {"art":"@settings-page","path":"/uploads/claude/settings-page-….jpg?a=1.60",...}
+
+# then name it in a note (or a widget's art, or a gallery)
+curl -s -X POST "$GLASS_URL/api/notify" -H "Authorization: Bearer $GLASS_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"title":"Settings page is live","art":"@settings-page","key":"settings-page","ttl":7200}'
+```
+
+- `"@<name>"` names only your own pictures; another sender's, a link or a missing one is refused (400).
+- Uploading the same name again replaces it, and everything showing it shows the new one.
+- A picture lasts its `ttl` (default a week, at most 30 days), or as long as the note or widget
+  using it, whichever is longer. 24 pictures and 24 MB per sender.
+- `GET /api/pictures/<you>` lists them; `DELETE /api/pictures/<you>/<name>` removes one.
+- A gallery (`kind: "gallery"`) shows its pictures one at a time across the shelf, whole and
+  drifting slowly, each with its caption; alone in a corner when the shelf is busy, full screen
+  when the household asks. Use it for an album or a camera's latest stills, not for one picture.
+
 ## Quiet widgets
 
 Use widgets for ongoing data rather than notifications. They never chime, speak, or wake the
@@ -119,6 +147,7 @@ corner). Built-in timers still handle alarms; external countdowns show `Done` un
 | `trend` | `label`, `points`: 2–48 numbers oldest first, `unit?` | medium |
 | `meter` | `label`, `value`, `min?` (0), `max?` (100), `unit?` | small |
 | `now_playing` | `title`, `artist?`, `label?` | medium |
+| `gallery` | `label`, `pictures`: 1–12 × `{art, caption?}` (`art` is `"@<name>"`), `seconds?` per picture (8–600, default 20) | wide |
 
 Add `"size":"small"|"medium"|"large"` to ask for other room; the household can override it.
 **Full screen** is the household's alone: "show the AI server" opens any widget full screen (every
@@ -126,6 +155,7 @@ row of a list, the whole trend, a big gauge) until they close it. You can't open
 fill it: send up to 12 rows; a corner or the shelf shows the first five, full screen shows all.
 Add `"icon"` with a [Bootstrap Icons](https://icons.getbootstrap.com) name (`"cpu"`, `"cart"`,
 `"thermometer-half"`) to put it beside the widget; solid `-fill` variants read best. An unknown name is rejected.
+A `stat`, a list row or a `story` can carry `"art":"@<name>"`, one of your uploaded [pictures](#pictures).
 Prefer a list or checklist over several separate stats; use progress for anything with a finish.
 
 **Earn the space.** The glass is small and the household reads it from across the kitchen:

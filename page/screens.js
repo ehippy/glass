@@ -89,9 +89,22 @@ function renderBig(){
       `<div style="font-weight:600;font-size:40px;line-height:1.18;color:#f5f5f5">${esc(w.headline || '')}</div>` +
       (w.sub ? `<div style="margin-top:18px;font-size:26px;line-height:1.35;color:#b8b8b8">${esc(w.sub)}</div>` : '') + `</div>`;
   }
+  else if (w.kind === 'gallery'){
+    // a gallery full screen: its picture as big as the glass allows below the caption, whole, and
+    // its line under it; the next one every `seconds` (frame.js re-renders on the turn)
+    const g = GlassWidgets.galleryAt(w, Date.now());
+    if (g){
+      const a = artAspect(g.art), top = L.head + 40, bottom = 960 - (g.caption ? 150 : 90);
+      const pw = Math.round(Math.min(L.w, (bottom - top) * a)), ph = Math.round(pw / a);
+      const y = Math.round(top + (bottom - top - ph) / 2);
+      html += (g.n > 1 ? `<div class="head" style="top:${L.head + 20}px;opacity:.8">${g.k + 1} / ${g.n}</div>` : '') +
+        `<img class="gal" src="${esc(g.art)}" alt="" style="left:${Math.round(L.x + (L.w - pw) / 2)}px;top:${y}px;width:${pw}px;height:${ph}px">` +
+        (g.caption ? sub(g.caption, y + ph + 26) : '');
+    }
+  }
   else if (w.kind === 'list' && (w.items || []).some(i => i.art)){
     // a menu: each row's photo, then its day over its dish ("Fri · Plain Spaghetti"), its time at the right
-    const art = a => /^\/art\/[a-f0-9]+\.jpg(?:\?a=[0-9.]+)?$/.test(a || '');
+    const art = a => /^\/(?:art\/[a-f0-9]+|uploads\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+-[a-f0-9]+)\.jpg(?:\?a=[0-9.]+)?$/.test(a || '');
     const rows = w.items.slice(0, 7).map(i => {
       const [day, dish] = String(i.text).includes(' \u00B7 ') ? String(i.text).split(' \u00B7 ') : ['', i.text];
       const pic = art(i.art) ? `<img class="pic" src="${esc(i.art)}" alt="">` : '<span class="pic"></span>';
@@ -143,7 +156,7 @@ function renderNotes(){
   el.innerHTML = `<div class="head" style="top:${NOTES_TOP}px">${notes.length ? `NOTES \u00B7 ${notes.length}` : 'NO NOTES'}</div>` +
     `<div class="area" style="left:${x}px;top:${top}px;width:${w}px;height:${h}px"><div class="list">` +
     notes.map(n => `<div class="note ${esc(n.level)}"><div class="from">${esc(n.from)}${level[n.level] ? ' \u00B7 ' + level[n.level] : ''}</div>` +
-      `<h2>${esc(n.title)}</h2>${noteBody(n.body)}</div>`).join('') + '</div></div>' +
+      `<h2>${esc(n.title)}</h2>${n.art ? `<img class="pic" src="${esc(n.art)}" alt="">` : ''}${noteBody(n.body)}</div>`).join('') + '</div></div>' +
     `<div class="foot" style="top:${NOTES_BOTTOM + 30}px"></div>`;
   const area = el.querySelector('.area'), list = el.querySelector('.list');
   // shrink to fit, a step at a time

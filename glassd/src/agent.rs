@@ -1345,6 +1345,7 @@ impl Tools {
                     key: args["key"].as_str().map(String::from),
                     ttl: Some(ttl),
                     critical: false,
+                    art: None,
                     token: None,
                 };
                 match self.notes.ingest(incoming, None) {

@@ -11,6 +11,7 @@ it's the first change that day). Internal work (CI, gates, refactors) gets a bul
 when it changes something he can notice or ask about.
 
 ## 2026-12-08
+- Her picture deck is gone: she no longer draws pictures of herself or runs the picture slideshow
 - The outfits feature is gone: she no longer suggests what to wear or keeps a wardrobe
 
 ## 2026-12-07

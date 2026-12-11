@@ -339,7 +339,10 @@ function tick(now){
     f1(pPts, 'uVidOn', vidOn ? 1 : 0);
     bindTex(0, cs.pos, pPts, 'uPos'); bindTex(1, cs.vel, pPts, 'uVel');
     i1(pPts, 'uTexW', TEX);
-    f1(pPts, 'uAspect', aspect); f1(pPts, 'uPx', 2.6 * DPR); f1(pPts, 'uStarStart', END);
+    // Dots are sized against the canvas, not the pixel grid: the 2.6 px of a 768-high window is 6.5 px
+    // on the mirror's 1920, where the same swarm covers over six times the area. Held at 2.6 device px
+    // the letters never overlap into ink on the panel — they stay a dusting. DPR is already inside H.
+    f1(pPts, 'uAspect', aspect); f1(pPts, 'uPx', 2.6 * H / 768); f1(pPts, 'uStarStart', END);
     f1(pPts, 'uQuiv', G.quivT > 0 ? G.quivA : 0); f1(pPts, 'uSeed', (tAll * 60) % 1000); f1(pPts, 'uFlick', G.flick);
     f2(pPts, 'uShake', G.shake[0], G.shake[1]);
     f1(pPts, 'uTime', tAll); f1(pPts, 'uBreath', breath); f1(pPts, 'uBright', brightNow * night);

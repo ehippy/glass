@@ -462,7 +462,11 @@ function boxParticles(w, geo, i0, i1){
   if (w.kind === 'forecast'){
     const cols = forecastCols(b, d.hours), cw = b.w / cols;
     draw(g => d.hours.slice(0, cols).forEach((h, k) => {
-      const glyph = weatherGlyph(h.icon), ih = 46, iw = glyph.width / glyph.height * ih;
+      // an icon glassd doesn't send (or a sprite that hasn't loaded it) costs the hour its glyph,
+      // not the frame: this draw() is the whole forecast widget
+      const glyph = weatherGlyph(h.icon);
+      if (!glyph) return;
+      const ih = 46, iw = glyph.width / glyph.height * ih;
       g.drawImage(glyph.canvas, glyph.left, glyph.top, glyph.width, glyph.height, b.x + cw * (k + 0.5) - iw / 2, b.y + 84 - ih / 2, iw, ih);
     }), i0, i1);
     return i1;

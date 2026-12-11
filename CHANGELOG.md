@@ -10,6 +10,9 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-11
+- The small marks in the corner widgets are sharp again: a health sparkline is a thin line, not a bar of glow
+
 ## 2026-12-10
 - The ink is right on the big panel again: the clock, the date and every reading come up solid instead of a faint dusting
 - The seven-day forecast shows its weather picture beside each day again, instead of piling all seven into one blob in the middle of the glass

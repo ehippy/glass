@@ -78,3 +78,17 @@ test('a dot is sized against the canvas, so the ink is as thick on the panel as 
  assert.equal(px(1536,2),px(768,1)*2,'and ?dpr=2 still doubles the dots for its own render scale');
  assert.equal(px(1920,1)/px(768,1),1920/768,'nothing but the canvas height moves between the two');
 });
+
+// Scaling the scene's dots for the panel scaled the widget swarm with them, and a sparkline drawn by
+// 6.5 px dots tracing a hairline stroke turned to a smeared bar on the mirror within a day of shipping.
+const pxWExpr=/f1\(pPts,\s*'uPxW',\s*([^;]+)\);/.exec(read('page/frame.js'))[1];
+const pxw=(H,DPR)=>vm.runInNewContext(`(${pxWExpr})`,{H,DPR});
+
+test('a widget mark keeps its view-sized dot whatever the canvas is',()=>{
+ assert.equal(pxw(1920,1),2.6,'the mirror draws it no fatter than the window it was tuned in');
+ assert.equal(pxw(1536,2),pxw(768,1)*2,'and ?dpr=2 still doubles it for its own render scale');
+ assert.equal(pxw(1920,1),px(768,1),'no canvas height moves it at all');
+ const vs=read('page/gl.js');
+ assert.match(vs,/gl_PointSize\s*=\s*\(widget \? uPxW : uPx\)/,'and the shader picks the widget size for the widget swarm');
+ assert.ok(vs.indexOf('bool widget')<vs.indexOf('gl_PointSize'),'which it knows before the size is set');
+});

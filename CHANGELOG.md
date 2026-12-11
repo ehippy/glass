@@ -12,6 +12,7 @@ when it changes something he can notice or ask about.
 
 ## 2026-12-11
 - The small marks in the corner widgets are sharp again: a health sparkline is a thin line, not a bar of glow
+- Widget content now stays inside its own box: a long to-do list pages its overflow instead of writing across the widget beneath it
 
 ## 2026-12-10
 - The ink is right on the big panel again: the clock, the date and every reading come up solid instead of a faint dusting

@@ -1,5 +1,7 @@
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
-  canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block}
+  /* the two full-screen canvases, one over the other: the picture, and the words over it with ?ink=0.
+     Not every canvas: a widget's own icon (the seven-day board's) has to stay in its row. */
+  #c,#widgetText{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block}
   body.kiosk{cursor:none}
   /* the crisp words, pinned over the page only with ?ink=0; by default they are drawn into the picture */
   #widgetText{pointer-events:none;z-index:1}

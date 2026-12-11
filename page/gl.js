@@ -270,7 +270,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uPos, uVel;
 uniform int uTexW;
-uniform float uAspect, uPx, uStarStart;
+uniform float uAspect, uPx, uPxW, uStarStart;
 uniform float uQuiv, uSeed, uFlick;   // glitch: per-particle fuzz, per-frame seed, brightness
 uniform float uTime, uBreath;
 uniform float uBright;                // per-scene overall brightness (ambient is dim, off fades to 0)
@@ -331,10 +331,13 @@ void main(){
   bool bulb = float(id) >= uHoliBulbs.x && float(id) < uHoliBulbs.y;
   float glint = sound * (1.0 - star) * (holi ? 0.0 : 1.0) * step(0.9996 - uGlintRate * sound * 0.0015, hash(float(id) * 0.37 + floor(uTime * 7.0) * 13.1));
   float held = holi && V.w >= 2.0 ? V.w - 2.0 : 1.0;   // a moving look's own brightness (flag 1): brighter is bigger too
-  gl_PointSize = uPx * persp * (1.0 + sp * 0.5) * (1.0 - 0.35 * star) * (1.0 + 1.4 * glint) * (bulb ? 2.0 : 1.0 + clamp(held - 1.0, 0.0, 4.0) * 0.4);
+  bool widget = float(id) >= uWidgetRange.x && float(id) < uWidgetRange.y;
+  // a widget mark traces a stroke that was tuned thin - a checklist rule, a sparkline - and a dot wider
+  // than the stroke smears it. Widgets keep a fixed, view-sized dot; only the scene's letters follow
+  // the canvas.
+  gl_PointSize = (widget ? uPxW : uPx) * persp * (1.0 + sp * 0.5) * (1.0 - 0.35 * star) * (1.0 + 1.4 * glint) * (bulb ? 2.0 : 1.0 + clamp(held - 1.0, 0.0, 4.0) * 0.4);
   float depth = 1.0 + clamp(-p.z * 1.6, -0.35, 0.25);   // far side of the globe dimmer, near side brighter
   float breath = 1.0 + (1.0 - star) * (uBreath - 0.5) * uBreathAmt;
-  bool widget = float(id) >= uWidgetRange.x && float(id) < uWidgetRange.y;
   bool fx = float(id) >= uFxRange.x && float(id) < uFxRange.y;
   float fxA = float(id) < (uFxRange.x + uFxRange.y) * 0.5 ? uFxAlpha.x : uFxAlpha.y;
   // effects are few particles carrying a shape across the screen: brighter than the swarm around them

@@ -272,9 +272,9 @@ function timerFrac(){
   return t ? Math.max(0, (t.ends_ms - Date.now()) / t.total_ms) : (timerDone ? 1 : 0);
 }
 function fmtLeft(ms){
-  const s = Math.max(0, Math.ceil(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+  const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
   const p2 = n => String(n).padStart(2, '0');
-  if (d) return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;     // a day or more: days and hours
+  if (s >= 86400) return `${Math.ceil(s / 86400)}d`;   // whole days only until the last day, like countdownText
   return h ? `${h}:${p2(m)}:${p2(sec)}` : `${m}:${p2(sec)}`;
 }
 // Timer scene, flip-clock style: each character of the countdown owns a fixed range of

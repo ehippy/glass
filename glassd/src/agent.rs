@@ -336,7 +336,7 @@ fn core_specs() -> Value {
             },"required":["mode"]}
         }},
         {"type":"function","function":{
-            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today's weather), local/forecast (the seven-day forecast), local/agenda (the calendar: what's coming up), local/notes. Not for pinning or sizing on the resting screen: that's configure_widget.",
+            "name":"show_widget", "description":"Show one widget full screen, large, with everything it has (every row of a list), until dismissed. For 'show the AI server', 'make batteries full screen', 'open the Hermes widget'. target is an id from list_widgets (sender/<source>/<id>) or local/weather (today's weather), local/forecast (the seven-day forecast), local/agenda (the calendar: what's coming up), local/notes. Pass target all to rotate through every live widget full screen, one after another, until dismissed ('rotate through the widgets'). Not for pinning or sizing on the resting screen: that's configure_widget.",
             "parameters":{"type":"object","properties":{"target":{"type":"string"}},"required":["target"]}
         }},
         {"type":"function","function":{
@@ -890,6 +890,31 @@ impl Tools {
             // generic full-screen layout for its kind (the page draws it; it updates live)
             "show_widget" => {
                 let target = args["target"].as_str().unwrap_or_default().trim();
+                // the rotation view: every live widget in turn, each one full screen. glassd only
+                // opens the view and checks there is something to show; the page drives the sweep.
+                if target.eq_ignore_ascii_case("all") {
+                    let now = crate::clock::now_ms();
+                    // same visibility rules as the page: hidden stays hidden, and the axon
+                    // activity feed is not a rotation target
+                    let prefs = self.widgets.preferences();
+                    let shown = |id: &str| !prefs.get(id).is_some_and(|p| p.hidden);
+                    let sender = self.widgets.all().iter().any(|w| {
+                        w.expires_ms > now
+                            && (w.source != "axon" || w.id != "activity")
+                            && shown(&format!("sender/{}/{}", w.source, w.id))
+                    });
+                    let agenda = shown("local/agenda")
+                        && self.hub.sticky("agenda").is_some_and(|m| {
+                            m["events"].as_array().into_iter().flatten().any(|e| {
+                                e["end_ms"].as_u64().or(e["start_ms"].as_u64()).is_some_and(|end| end > now)
+                            })
+                        });
+                    if !sender && !agenda {
+                        return "There are no widgets to rotate through right now.".into();
+                    }
+                    self.hub.send(json!({"t": "show", "scene": "widget", "target": "all", "hold": 90}));
+                    return "Rotating through your widgets.".into();
+                }
                 let resolved = self.widgets.resolve(target).unwrap_or_else(|_| target.to_string());
                 let target = resolved.as_str();
                 match target {
@@ -2211,6 +2236,59 @@ mod tests {
         }
         assert!(shown);
         assert!(tools.run("show_widget", r#"{"target":"nonsense"}"#).await.starts_with("error"));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[tokio::test]
+    async fn show_widget_all_opens_the_rotation_view() {
+        let hub = Hub::new();
+        let path = std::env::temp_dir().join(format!(
+            "glass-show-widget-all-{}-{}.json",
+            std::process::id(),
+            crate::clock::now_ms()
+        ));
+        let notes = crate::notify::Notifier::new(hub.clone(), None);
+        let widgets = crate::widgets::Widgets::new(hub.clone(), path.clone());
+        let tools = Tools::new(
+            hub.clone(),
+            Default::default(),
+            config::Config::default().weather,
+            None,
+            None,
+            notes,
+            widgets.clone(),
+        );
+        // nothing live: she says so and nothing opens
+        assert_eq!(
+            tools.run("show_widget", r#"{"target":"all"}"#).await,
+            "There are no widgets to rotate through right now."
+        );
+        widgets
+            .put(
+                "prometheus",
+                "ai",
+                serde_json::from_value(json!({"kind":"stat","label":"AI","value":"1","ttl":600})).unwrap(),
+            )
+            .unwrap();
+        // a hidden widget is not something to rotate through
+        widgets.hide_by_default("sender/prometheus/ai");
+        assert_eq!(
+            tools.run("show_widget", r#"{"target":"all"}"#).await,
+            "There are no widgets to rotate through right now."
+        );
+        widgets
+            .configure("sender/prometheus/ai", "show", None, None, None)
+            .unwrap();
+        let mut rx = hub.subscribe();
+        assert_eq!(
+            tools.run("show_widget", r#"{"target":"all"}"#).await,
+            "Rotating through your widgets."
+        );
+        let mut shown = false;
+        while let Ok(crate::hub::Frame::Text(t)) = rx.try_recv() {
+            shown |= t.contains(r#""scene":"widget""#) && t.contains(r#""target":"all""#);
+        }
+        assert!(shown);
         let _ = std::fs::remove_file(path);
     }
 

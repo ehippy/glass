@@ -97,6 +97,9 @@ giant number for a stat or countdown, every row of a list or checklist with its 
 whole trend as a particle chart with its high and low, a particle gauge with the reading inside,
 a big percent over a particle bar. It updates live and closes if the widget goes away. Senders
 may send up to 12 rows; corners and the shelf show the first five. Senders cannot open it.
+"Rotate through the widgets" opens the rotation view: every live widget takes the whole glass
+for a few seconds in turn (calendar last), until he closes it; the week board, notes and the
+video keep their own full-screen views and stay out of the rotation.
 
 ## Tiers
 

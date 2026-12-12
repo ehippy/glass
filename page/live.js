@@ -186,7 +186,14 @@ function handleLive(m){
       timerDone = m.done || null;
       if (timerDone) live.doneT = setTimeout(() => { timerDone = null; }, (m.hold || 8) * 1000);
     }
-    if (m.scene === 'widget'){ bigTarget = m.target || null; bigLast = null; }
+    if (m.scene === 'widget'){
+      // the rotation view: glassd opens it with target 'all'; the sweep runs on the page
+      bigRotOn = m.target === 'all';
+      bigRot = {id: null, i: -1, at: 0};
+      bigTarget = m.target || null;
+      if (bigRotOn) bigTarget = (bigRot = bigRotateNext(bigRotateIds(Date.now()), bigRot, Date.now())).id || 'all';
+      bigLast = null;
+    }
     live.on = true; auto = false;
     const previous = cur;
     stage.show(m,performance.now());
@@ -222,8 +229,13 @@ function handleLive(m){
   else if (m.t === 'widgets'){
     externalWidgets = (m.widgets || []).filter(w => w.source !== 'axon' || w.id !== 'activity');
     if (cur === 'widget_catalog') renderCatalog();
-    // the widget on the full screen updates in place, and the view closes if it went away
-    if (cur === 'widget'){ if (bigWidget()) uploadScene(true); else { stage.dismiss(); refreshStage(); } }
+    // the widget on the full screen updates in place, and the view closes if it went away;
+    // in the rotation an expired widget only yields to the next one (the frame tick lands it)
+    if (cur === 'widget'){
+      if (bigWidget()) uploadScene(true);
+      else if (bigRotOn) bigTarget = 'all';
+      else { stage.dismiss(); refreshStage(); }
+    }
   }
   else if (m.t === 'widget_catalog'){ widgetCatalog = m.entries || []; if (cur === 'widget_catalog') renderCatalog(); }
   else if (m.t === 'widget_preferences'){ widgetPreferences = m.preferences || {}; refreshStage(); }

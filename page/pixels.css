@@ -38,6 +38,12 @@
   #nowPlaying .artist:empty{display:none}
   .widget-art{position:absolute;object-fit:cover;border-radius:4px;opacity:0;transition:opacity .9s}
   .widget-art.show{opacity:.9}
+  /* a sender's picture fades into the glass at its edges rather than sitting on it as a screen */
+  .widget-art.soft{border-radius:0;-webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 91%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 91%,transparent);mask-composite:intersect}
+  /* a gallery's picture drifts slowly while it shows */
+  .widget-art.pan.show{animation:galleryPan 40s ease-in-out infinite alternate}
+  @keyframes galleryPan{from{transform:scale(1) translate(-.8%,-.5%)}to{transform:scale(1.05) translate(.8%,.5%)}}
+  @media (prefers-reduced-motion: reduce){.widget-art.pan.show{animation:none}}
   #widgetCatalog{position:absolute;inset:0;padding:28px 28px 24px;box-sizing:border-box;
     display:flex;flex-direction:column;gap:16px;background:#000;pointer-events:auto}
   #widgetCatalog[hidden]{display:none}
@@ -110,6 +116,9 @@
   #bigw .sub{position:absolute;left:24px;right:24px;text-align:center;font-weight:600;font-size:26px;color:#cfcfcf;line-height:1.25}
   #bigw .small{position:absolute;font:var(--detail);color:#8a8a8a}
   #bigw .rows{position:absolute}
+  #bigw .gal{position:absolute;object-fit:cover;opacity:.92;animation:galIn 1.2s ease both;-webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 91%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 9%,#000 91%,transparent);mask-composite:intersect}
+  @keyframes galIn{from{opacity:0}to{opacity:.92}}
+  #notes .pic{display:block;max-width:100%;max-height:calc(420px*var(--s));margin:6px 0 14px;border-radius:4px;opacity:.92}
   #bigw .row{display:flex;align-items:center;gap:14px;height:48px;font-size:25px;color:#f2f2f2}
   #bigw .row .t{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   #bigw .rows.sparks .row .t{flex:none;width:40%}

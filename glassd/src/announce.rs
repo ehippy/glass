@@ -330,6 +330,7 @@ mod tests {
             body: String::new(),
             key: None,
             critical: false,
+            art: None,
             told: false,
             created_ms: 0,
             expires_ms: u64::MAX,

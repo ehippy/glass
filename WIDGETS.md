@@ -31,6 +31,7 @@ competes with the scenes or the corners.
 | trend | medium | latest value, range, a particle line | latest value |
 | meter | small | value inside a particle arc | value |
 | now_playing | medium | title, artist, a band moving with the room's sound | title |
+| gallery | wide | one uploaded picture at a time, whole, drifting slowly, its caption under it; the next every `seconds` (by the clock) with a crossfade | the picture beside its caption |
 | forecast (built in) | wide | the seven days, Today first: label, high, particle icon (a corner fold shows what it's like out right now) | none |
 | video (built in, `local/video`) | wide | the video glassd plays in the page, as big as the shelf allows at its shape | the picture, in its corner |
 
@@ -45,8 +46,8 @@ Built-ins that grow: two or more running timers become one timer list; the days 
 house's Sonos speakers play (glassd `[sonos]`) is `sender/sonos/now`, a now_playing widget in
 the activity tier that comes and goes with the music. It is the one music widget: "hide the music
 widget" turns it off everywhere, big art included, and "show the music art" turns it back on.
-It carries the cover (`art`), which glassd serves from `/sonos/art`; senders can't set `art`,
-so the page never loads pictures from elsewhere.
+It carries the cover (`art`), which glassd serves from `/sonos/art`; a sender's `art` can only
+be one of its own uploads (below), so the page never loads pictures from elsewhere.
 Things 3's Today list (glassd `[things]`, through things.http) is `sender/things/today`, a
 list of up to five to-dos with due dates, shown while there's anything left to do.
 Readouts from the homelab's Prometheus (glassd `[prometheus]`, listed in `glassd/readouts.toml`)
@@ -172,6 +173,17 @@ vendored at `vendor/bootstrap-icons/`, version 1.13.1). It's a name, never a lin
 rejects names that aren't in the sprite, and the page draws them from its own copy, in
 particles beside a corner widget and crisp beside a shelf widget's caption. Help groups
 (`glassd/abilities.toml`) use the same names.
+
+**Pictures.** A sender with the `pictures` scope uploads its own (`PUT /api/pictures/<source>/<name>`,
+the picture as the body) and names them as `"@<name>"`: a note's `art` (an agent's screenshot:
+the note takes the whole shelf with the picture beside its words, and shows it above its body full
+screen), a stat's, a story's or a list row's `art`, or a `gallery`'s pictures. glassd
+(`uploads.rs`) re-encodes each as its own JPEG (1600 px at most), keeps it on disk beside
+widgets.json (`widgets.uploads/`) so it survives a restart, and serves it at
+`/uploads/<source>/<name>-<hash>.jpg`; a replaced picture gets a new path. A sender can only name
+its own; a picture lasts its own `ttl` or as long as whatever shows it. On the glass a sender's
+picture has no frame: its edges dissolve into the black, so it sits in the glass rather than on it.
+In a corner a note keeps to its words (they run across the row); its picture waits for the shelf.
 
 Examples and full field limits are in [the sender skill](skills/mirror/SKILL.md).
 

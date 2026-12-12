@@ -174,7 +174,7 @@ fn allowed(allow: &[String], url: &reqwest::Url) -> bool {
 
 /// Whatever came in, out as glassd's own small JPEG (and its width / height): nothing but pixels
 /// reaches the page.
-fn reencode(bytes: &[u8], side: u32) -> anyhow::Result<(Vec<u8>, f32)> {
+pub(crate) fn reencode(bytes: &[u8], side: u32) -> anyhow::Result<(Vec<u8>, f32)> {
     let img = image::load_from_memory(bytes).context("not a picture")?;
     let img = img.thumbnail(side, side).to_rgb8();
     let aspect = img.width() as f32 / img.height().max(1) as f32;

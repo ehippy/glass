@@ -227,7 +227,7 @@ function widgetValueLayout(g,w,geo){
   return {x,value,widths,available,glyph,iconWidth,iconHeight,iconX:geo.right ? x-textWidth-12-iconWidth/2 : geo.x+iconWidth/2,iconY:geo.y+9};
 }
 // Shelf widgets: a box with a caps label on top and the kind's own layout.
-const BOX_KINDS = ['list', 'checklist', 'progress', 'trend', 'meter', 'now_playing', 'forecast', 'story', 'gauges'];
+const BOX_KINDS = ['list', 'checklist', 'progress', 'trend', 'meter', 'now_playing', 'forecast', 'story', 'gauges', 'gallery'];
 function widgetBox(geo){
   const w = geo.width, h = geo.height || 200;
   return {x:geo.x, y:geo.y, w, h};
@@ -321,6 +321,21 @@ function storyLayout(b, d){
     y: pic && !side ? pic.y + pic.h + 20 : top + 12,
     bottom: b.y + b.h + 6,
     size: wide ? 27 : 22};
+}
+// A gallery on the shelf or in the center: its caption on top, then the picture, whole, as big as
+// the box allows at its shape and centered across it, with its own line under it.
+function galleryLayout(b, d){
+  const a = artAspect(d.art), top = b.y + 30, bottom = b.y + b.h - (d.caption ? 34 : 4);
+  const h = Math.max(40, bottom - top), w = Math.round(Math.min(b.w, h * a)), ph = Math.round(w / a);
+  const pic = d.art ? {x:Math.round(b.x + (b.w - w) / 2), y:Math.round(top + (h - ph) / 2), w, h:ph} : null;
+  return {pic, captionY:b.y + b.h - 8};
+}
+// A note with a picture (an agent's screenshot) across the shelf: the picture on the left, as tall
+// as the box less its sender line, and the words beside it.
+function noteLayout(b, d){
+  if (!d.art) return {pic:null, x:b.x, w:b.w};
+  const a = artAspect(d.art), h0 = b.h - 34, w = Math.round(Math.min(b.w * 0.5, h0 * a)), h = Math.round(Math.min(h0, w / a));
+  return {pic:{x:b.x, y:b.y + 4, w, h}, x:b.x + w + 18, w:b.w - w - 18};
 }
 // Now playing on the shelf. With room beside it, the cover takes the box's full height under the
 // caption, and the title, artist and the room's waveform stand beside it; on a half shelf too
@@ -740,10 +755,11 @@ function paintBox(g, w, geo, paint){
   const track = draw => { if (!g.moveTo) return; g.save && g.save(); g.strokeStyle = '#3a3a3a'; g.lineWidth = 2; g.beginPath(); draw(); g.stroke(); g.restore && g.restore(); };
   if (w.kind === 'message'){
     // a note with the shelf's room: title and body wrapped, paged when it's longer than the box
+    const L = noteLayout(b, d);
     set('title', '#f5f5f5');
-    const title = GlassWidgets.wrapText(d.headline, b.w, t => g.measureText(t).width);
+    const title = GlassWidgets.wrapText(d.headline, L.w, t => g.measureText(t).width);
     set('body', '#d8d8d8');
-    const body = noteBodyLines(g, d.body, b.w);
+    const body = noteBodyLines(g, d.body, L.w);
     const lines = [...title.map(text => ({text, title:true, x:0})), ...body.map(l => ({...l, title:false}))];
     const pageSize = Math.max(2, Math.floor((b.h - 40) / 28)), pages = Math.max(1, Math.ceil(lines.length / pageSize));
     const key = JSON.stringify([d.noteId, d.headline, d.body, b.w]);
@@ -751,10 +767,18 @@ function paintBox(g, w, geo, paint){
     const page = Math.floor((Date.now() - widgetState.noteReading.at) / 14000) % pages;
     lines.slice(page * pageSize, (page + 1) * pageSize).forEach((line, i) => {
       set(line.title ? 'title' : 'body', line.title ? '#f5f5f5' : '#d8d8d8');
-      paint(line.text, b.x + line.x, b.y + 12 + i * 28);
+      paint(line.text, L.x + line.x, b.y + 12 + i * 28);
     });
     set('caps', '#b8b8b8');
     paint(d.caption + (pages > 1 ? `  ·  ${page + 1}/${pages}` : ''), b.x, b.y + b.h - 8);
+    return;
+  }
+  if (w.kind === 'gallery'){
+    caps(d.label + (d.n > 1 ? `  ·  ${d.k + 1}/${d.n}` : ''));
+    if (d.caption){
+      set('detail', '#b8b8b8', 'center');
+      paint(fitText(g, d.caption, 'detail', b.w), b.x + b.w / 2, galleryLayout(b, d).captionY);
+    }
     return;
   }
   if (w.kind === 'forecast'){
@@ -990,9 +1014,12 @@ function npArt(w, geo){
   const a = artAspect(w.data.art);
   if (!geo.shelf){     // the corner form: a small picture beside its two lines, as wide as its shape
     const s = 48, wd = Math.round(s * Math.max(1, a));
-    return w.kind === 'message' ? {x: geo.right ? geo.x - wd : geo.x, y: geo.y - 13, s, w: wd} : null;
+    // (a note in a corner keeps to its words: they run across the row, and its picture waits for the shelf)
+    return w.kind === 'message' && w.id !== 'local/notes' ? {x: geo.right ? geo.x - wd : geo.x, y: geo.y - 13, s, w: wd} : null;
   }
   if (w.kind === 'story'){ const p = storyLayout(widgetBox(geo), w.data).pic; return p && {x:p.x, y:p.y, s:p.h, w:p.w}; }
+  if (w.kind === 'gallery'){ const p = galleryLayout(widgetBox(geo), w.data).pic; return p && {x:p.x, y:p.y, s:p.h, w:p.w, cls:'soft pan'}; }
+  if (w.kind === 'message'){ const p = noteLayout(widgetBox(geo), w.data).pic; return p && {x:p.x, y:p.y, s:p.h, w:p.w, cls:'soft'}; }
   return npLayout(widgetBox(geo), w.data).art;
 }
 // A corner message's icon (when it has no cover): drawn in particles beside its two lines.
@@ -1061,10 +1088,18 @@ function syncArt(){
       art = {el, key:''};
       widgetArt.set(slot, art);
     }
-    const key = `${want.src} ${want.x} ${want.y} ${want.s} ${want.w}`;
+    const key = `${want.src} ${want.x} ${want.y} ${want.s} ${want.w} ${want.cls || ''}`;
     if (key === art.key) continue;
     art.key = key;
     const {el} = art;
+    // a new picture where one is showing (a gallery's next): the old one fades out over it
+    if (el.getAttribute('src') && el.getAttribute('src') !== want.src && el.classList.contains('show')){
+      const leaving = el.cloneNode();
+      el.before(leaving);
+      requestAnimationFrame(() => leaving.classList.remove('show'));
+      setTimeout(() => leaving.remove(), 1600);
+    }
+    el.className = 'widget-art' + (want.cls ? ' ' + want.cls : '') + (el.classList.contains('show') ? ' show' : '');
     Object.assign(el.style, {left:want.x+'px', top:want.y+'px', width:(want.w||want.s)+'px', height:want.s+'px'});
     if (el.getAttribute('src') !== want.src){
       el.classList.remove('show');

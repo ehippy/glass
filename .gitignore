@@ -26,6 +26,9 @@ glassd/widgets.json.tmp
 **/widgets.preferences.json.tmp
 **/widgets.rotations.json
 **/widgets.rotations.json.tmp
+**/widgets.preferences.wide
+# senders' uploaded pictures (uploads.rs)
+**/widgets.uploads/
 
 # Python hook/test caches
 __pycache__/

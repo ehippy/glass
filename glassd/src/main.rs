@@ -57,6 +57,7 @@ mod sonos;
 mod things;
 mod timers;
 mod turnlog;
+mod uploads;
 mod video;
 mod vision;
 mod voice;
@@ -149,6 +150,7 @@ async fn main() -> anyhow::Result<()> {
             .unwrap_or_else(|| "widgets.json".into()),
     );
     widgets.set_configured_rotations(cfg.widget_rotations.clone());
+    notes.use_uploads(widgets.uploads().clone());
     tokio::spawn({
         let widgets = widgets.clone();
         async move {

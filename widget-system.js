@@ -11,12 +11,12 @@
   const CENTER = 'center';
   const SIZES = ['small', 'medium', 'wide', 'large'];
   // kinds with something to show in the double-height center (the rest have nothing more than a corner)
-  const CENTER_KINDS = ['list', 'checklist', 'trend', 'meter', 'progress', 'now_playing', 'story', 'gauges', 'forecast', 'message', 'video'];
+  const CENTER_KINDS = ['list', 'checklist', 'trend', 'meter', 'progress', 'now_playing', 'story', 'gauges', 'forecast', 'message', 'video', 'gallery'];
   // what each kind asks for unless the sender or the household says otherwise
   const DEFAULT_SIZE = {stat:'small', countdown:'small', message:'small', progress:'small', meter:'small',
-    list:'medium', checklist:'medium', trend:'medium', now_playing:'medium', story:'wide', gauges:'medium', forecast:'wide', video:'wide'};
+    list:'medium', checklist:'medium', trend:'medium', now_playing:'medium', story:'wide', gauges:'medium', forecast:'wide', video:'wide', gallery:'wide'};
   const SHELF_SCENES = ['ambient', 'listen', 'think', 'speak', 'center_widget'];
-  const EXTERNAL_KINDS = ['stat', 'countdown', 'list', 'checklist', 'progress', 'trend', 'meter', 'now_playing', 'story', 'gauges'];
+  const EXTERNAL_KINDS = ['stat', 'countdown', 'list', 'checklist', 'progress', 'trend', 'meter', 'now_playing', 'story', 'gauges', 'gallery'];
   const DWELL_MS = 20000;
   function countdownText(ends, now){
     const seconds = Math.max(0, Math.ceil((ends - now) / 1000));
@@ -36,7 +36,18 @@
     const small = smallFormOf(kind, d, now);
     return small && d.icon && !small.data.icon ? {...small, data:{...small.data, icon:d.icon}} : small;
   }
+  // A gallery shows one picture at a time, each for its `seconds`, by the clock (so every display
+  // agrees and nothing has to remember where it was).
+  function galleryAt(d, now){
+    const pictures = Array.isArray(d.pictures) ? d.pictures : [], n = pictures.length;
+    if (!n) return null;
+    const k = Math.floor(now / (Math.max(8, +d.seconds || 20) * 1000)) % n;
+    return {k, n, art:pictures[k].art, caption:pictures[k].caption || ''};
+  }
   function smallFormOf(kind, d, now){
+    // a gallery in a corner: its picture beside its caption
+    if (kind === 'gallery' && d.art)
+      return {kind:'message', data:{headline:d.caption || d.label, caption:String(d.label).toUpperCase() + (d.n > 1 ? ` · ${d.k + 1}/${d.n}` : ''), art:d.art, state:'idle', source:''}};
     // a stat with a picture (a game's cover): the cover beside its name, the number under it
     if (kind === 'stat' && d.art) return {kind:'message', data:{headline:String(d.label || d.value), caption:String(d.value).toUpperCase(), art:d.art, state:'idle', source:''}};
     if (['stat','countdown','message','video'].includes(kind)) return {kind, data:d};
@@ -85,6 +96,7 @@
   function externalData(w, now){
     const {source, id, kind, tier, priority, expires_ms, size, ...fields} = w;
     if (kind === 'countdown') return {value:countdownText(w.ends_ms, now), label:w.label};
+    if (kind === 'gallery') return {...fields, ...galleryAt(fields, now)};
     // a corner or the shelf shows the first five rows; the rest are for the full-screen view. A list
     // of plain rows (headlines, to-dos) keeps them all: the shelf shows it a page at a time.
     const plain = kind === 'list' && Array.isArray(fields.items) && !fields.items.some(i => i.state || i.source || (Array.isArray(i.points) && i.points.length > 1));
@@ -175,12 +187,14 @@
     // the full notes view has them all; no corner copy underneath
     if (notes.length && s.scene !== 'notes'){
       const n = notes[0];
-      // a long note gets the whole shelf (the forecast steps aside); a short one half
-      const long = (n.title || '').length + (n.body || '').length > 120;
+      // a long note gets the whole shelf (the forecast steps aside); a short one half; one with a
+      // picture (an agent's screenshot) the whole shelf, its picture beside its words
+      const long = (n.title || '').length + (n.body || '').length > 120 || !!n.art;
       // on the shelf a note has room for its whole body; in a corner it keeps its own row
       add('local/notes', 'message', n.level === 'urgent' ? 'attention' : n.level === 'notice' ? 'activity' : 'ambient', 'bottom-left', {
         headline:n.title, body:n.body || '', noteId:n.id, caption:n.from.toUpperCase() + (notes.length > 1 ? ` · +${notes.length-1} MORE` : ''),
         source:n.from, state:n.level === 'urgent' ? 'error' : n.level === 'notice' ? 'running' : 'idle',
+        ...(n.art ? {art:n.art} : {}),
       }, {pinned:n.level !== 'info', size:long ? 'wide' : 'medium'});
     }
     // The week can arrive independently of the hourly strip. The full screen already draws it.
@@ -548,7 +562,7 @@
     const artY = top + (height - cover - separation - text) / 2;
     return {artY, cover, textY:artY + cover + separation, textHeight:text};
   }
-  const api = {TIERS,SLOTS,SHELF,CENTER,CENTER_KINDS,SHELF_SCENES,ROW_MS,SIZES,DEFAULT_SIZE,EXTERNAL_KINDS,DWELL_MS,candidates,smallForm,Scheduler,countdownText,agendaList,wrapText,catalog,widgetTemplates,layoutSlots,nowPlayingLayout};
+  const api = {TIERS,SLOTS,SHELF,CENTER,CENTER_KINDS,SHELF_SCENES,ROW_MS,SIZES,DEFAULT_SIZE,EXTERNAL_KINDS,DWELL_MS,candidates,smallForm,Scheduler,countdownText,galleryAt,agendaList,wrapText,catalog,widgetTemplates,layoutSlots,nowPlayingLayout};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GlassWidgets = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

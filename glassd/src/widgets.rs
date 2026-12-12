@@ -111,6 +111,24 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         art: Option<String>,
     },
+    /// Pictures the sender uploaded (`@name`, see uploads.rs), one at a time, each for `seconds`:
+    /// a photo frame on the shelf, the picture alone in a corner.
+    Gallery {
+        label: String,
+        pictures: Vec<Slide>,
+        #[serde(default = "slide_seconds")]
+        seconds: u32,
+    },
+}
+fn slide_seconds() -> u32 {
+    20
+}
+/// One of a gallery's pictures, with an optional line under it ("Lake Dillon, 2019").
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Slide {
+    pub art: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
 }
 fn hundred() -> f64 {
     100.0
@@ -244,8 +262,14 @@ pub struct Widgets {
     /// The backlog titles seen so far, saved (`widgets.backlog-cache.json`): the backlog sender
     /// refreshes slowly and its widget expires, but his spoken game names must keep resolving.
     backlog_cache: Arc<Mutex<Vec<String>>>,
+    /// Pictures senders uploaded, beside widgets.json (`widgets.uploads/`).
+    uploads: crate::uploads::Uploads,
 }
 impl Widgets {
+    /// Senders' uploaded pictures (notes use them too).
+    pub fn uploads(&self) -> &crate::uploads::Uploads {
+        &self.uploads
+    }
     /// The display hub it sends through (a plugin's background work reaches the page this way).
     pub fn hub(&self) -> &Hub {
         &self.hub
@@ -294,11 +318,12 @@ impl Widgets {
             preferences: Arc::new(Mutex::new(preferences)),
             inner: Arc::new(Mutex::new(records)),
             published_catalog: Arc::new(Mutex::new(Vec::new())),
-            path,
             hub,
             rotations: Arc::new(Mutex::new(rotations)),
             configured: Arc::new(Mutex::new(Vec::new())),
             backlog_cache: Arc::new(Mutex::new(backlog_seed)),
+            uploads: crate::uploads::Uploads::new(path.with_extension("uploads")),
+            path,
         };
         this.publish_preferences();
         this.publish_rotations();
@@ -687,7 +712,6 @@ impl Widgets {
             return Err("source and id must be 1–40 ASCII letters, digits, hyphens or underscores".into());
         }
         let now = now_ms();
-        validate(&mut n.content, now)?;
         let (ttl_limit, default_expiry) = match &n.content {
             Content::Countdown { ends_ms, .. } => (
                 MAX_COUNTDOWN_SECONDS + COUNTDOWN_GRACE_SECONDS,
@@ -715,6 +739,13 @@ impl Widgets {
         {
             return Err(format!("unknown icon {icon:?}; use a Bootstrap Icons name, e.g. thermometer-half"));
         }
+        // its own uploaded pictures (`@name`), kept as long as this record
+        for art in pictures_of(&mut n.content) {
+            if let Some(found) = self.uploads.resolve(source, art, expires) {
+                *art = found?;
+            }
+        }
+        validate(&mut n.content, now)?;
         let mut m = self.inner.lock().unwrap();
         m.retain(|_, w| w.expires_ms > now);
         let key = format!("{source}/{id}");
@@ -767,17 +798,33 @@ impl Widgets {
         if before != m.len() {
             self.save(&m);
         }
+        drop(m);
+        // a picture's own time, or its last note's or widget's, whichever is later
+        self.uploads.expire();
     }
 }
 /// The backlog widget by id or label: the checklist whose rows are game titles.
 fn is_backlog(id: &str, label: &str) -> bool {
     crate::vocabulary::normalize(id) == "backlog" || crate::vocabulary::normalize(label) == "gamer backlog"
 }
-/// A picture path the page may load: glassd's own copies only, never another host.
+/// A picture path the page may load: glassd's own copies only, never another host. An uploads
+/// path has been checked against its sender's own pictures already (`pictures_of`).
 fn own_art(a: &str) -> bool {
-    crate::plugin::registry().serves_art(a)
-        || (a.starts_with(crate::art::PATH)
-            && a[crate::art::PATH.len()..].chars().all(|c| c.is_ascii_alphanumeric() || ".?=".contains(c)))
+    let tail = |prefix: &str, extra: &str| {
+        a.strip_prefix(prefix).is_some_and(|t| t.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c)))
+    };
+    crate::plugin::registry().serves_art(a) || tail(crate::art::PATH, ".?=") || tail(crate::uploads::PATH, "/-_.?=")
+}
+/// Every picture a record names, for resolving its sender's `@name`s.
+fn pictures_of(c: &mut Content) -> Vec<&mut String> {
+    match c {
+        Content::Stat { art, .. } | Content::Story { art, .. } | Content::NowPlaying { art, .. } => {
+            art.as_mut().into_iter().collect()
+        }
+        Content::List { items, .. } => items.iter_mut().filter_map(|i| i.art.as_mut()).collect(),
+        Content::Gallery { pictures, .. } => pictures.iter_mut().map(|p| &mut p.art).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Trims every text field to what the display has room for and rejects what it can't draw.
@@ -910,6 +957,22 @@ fn validate(c: &mut Content, now: u64) -> Result<(), String> {
             if title.is_empty() {
                 return Err("title is required".into());
             }
+            label
+        }
+        Content::Gallery { label, pictures, seconds } => {
+            if !(1..=12).contains(&pictures.len()) {
+                return Err("pictures must have 1 to 12 pictures".into());
+            }
+            for p in pictures.iter_mut() {
+                if !own_art(&p.art) {
+                    return Err(
+                        "a gallery's pictures are your own uploads: \"@<name>\" (PUT /api/pictures/<source>/<name>)"
+                            .into(),
+                    );
+                }
+                opt(&mut p.caption, 80);
+            }
+            *seconds = (*seconds).clamp(8, 600);
             label
         }
     };
@@ -1247,6 +1310,39 @@ mod tests {
         s.configure("agenda", "show", None, None, Some(Size::Large)).unwrap();
         assert!(s.preferences()["local/agenda"].size == Some(Size::Large));
         let _ = std::fs::remove_file(s.path.with_extension("preferences.json"));
+    }
+    #[test]
+    fn galleries_and_pictures_name_only_their_senders_own_uploads() {
+        let s = store();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(300, 200, image::Rgb([1, 2, 3]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let lake = s.uploads().put("hermes", "lake", png.get_ref(), Some(60)).unwrap();
+        let put = |source: &str, v: serde_json::Value| s.put(source, "w", serde_json::from_value(v).unwrap());
+        let g = put(
+            "hermes",
+            json!({"kind":"gallery","label":"Photos","seconds":2,
+            "pictures":[{"art":"@lake","caption":"Lake Dillon, 2019"}]}),
+        )
+        .unwrap();
+        let wire = serde_json::to_value(&g).unwrap();
+        assert_eq!(wire["kind"], "gallery");
+        assert_eq!(wire["pictures"][0]["art"], lake.path());
+        assert_eq!(wire["seconds"], 8);
+        // the picture now lasts as long as the widget that shows it
+        assert!(s.uploads().list("hermes")[0].expires_ms >= g.expires_ms);
+        // another sender's picture, a missing one, or a link: refused
+        assert!(put("claude", json!({"kind":"gallery","label":"P","pictures":[{"art":"@lake"}]})).is_err());
+        assert!(put("hermes", json!({"kind":"gallery","label":"P","pictures":[{"art":"@nope"}]})).is_err());
+        assert!(
+            put("hermes", json!({"kind":"gallery","label":"P","pictures":[{"art":"https://x.example/a.jpg"}]}))
+                .is_err()
+        );
+        assert!(put("hermes", json!({"kind":"gallery","label":"P","pictures":[]})).is_err());
+        // a stat or a story may carry one too
+        let st = put("hermes", json!({"kind":"stat","label":"Door","value":"Open","art":"@lake"})).unwrap();
+        assert_eq!(serde_json::to_value(&st).unwrap()["art"], lake.path());
     }
     #[test]
     fn senders_cannot_claim_attention_tier() {

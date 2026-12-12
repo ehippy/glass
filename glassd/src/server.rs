@@ -90,7 +90,15 @@ fn routes(state: AppState, web_root: &std::path::Path) -> Router {
         .route("/api/vocabulary/{source}/{id}/correction", axum::routing::put(vocabulary_correct))
         .route("/api/widgets/{source}", get(widget_list))
         .route("/api/widgets/{source}/{id}", get(widget_get).put(widget_put).delete(widget_delete))
+        .route("/api/pictures/{source}", get(picture_list))
+        .route(
+            "/api/pictures/{source}/{name}",
+            axum::routing::put(picture_put)
+                .delete(picture_delete)
+                .layer(axum::extract::DefaultBodyLimit::max(crate::uploads::MAX_BYTES + 64 * 1024)),
+        )
         .route("/art/{file}", get(cached_art))
+        .route("/uploads/{source}/{file}", get(uploaded_art))
         .route("/video/media", get(video_media))
         .route("/video/subs", get(video_subs))
         .route("/health", get(|| async { "ok" }))
@@ -661,6 +669,62 @@ async fn widget_delete(
     Ok(if st.widgets.delete(&source, &id) { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }.into_response())
 }
 
+/// Pictures belong to a source like widgets do, and uploading them is its own scope.
+fn picture_owner(caller: &Caller, source: &str) -> Result<(), Reply> {
+    caller.require(Scope::Pictures)?;
+    caller.acts_as(Some(source)).map(|_| ())
+}
+#[derive(Deserialize)]
+struct PictureTtl {
+    ttl: Option<u64>,
+}
+/// `PUT /api/pictures/<source>/<name>?ttl=<seconds>` with the picture itself as the body (JPEG,
+/// PNG or WebP). Answers with what to put in a note's or a widget's `art`: `"@<name>"`.
+async fn picture_put(
+    caller: Caller,
+    State(st): State<AppState>,
+    Path((source, name)): Path<(String, String)>,
+    Query(q): Query<PictureTtl>,
+    body: axum::body::Bytes,
+) -> Result<Reply, Reply> {
+    picture_owner(&caller, &source)?;
+    Ok(match st.widgets.uploads().put(&source, &name, &body, q.ttl) {
+        Ok(p) => Json(serde_json::json!({
+            "art": format!("@{}", p.name), "path": p.path(), "aspect": p.aspect, "expires_ms": p.expires_ms,
+        }))
+        .into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    })
+}
+async fn picture_list(caller: Caller, State(st): State<AppState>, Path(source): Path<String>) -> Result<Reply, Reply> {
+    picture_owner(&caller, &source)?;
+    Ok(Json(st.widgets.uploads().list(&source)).into_response())
+}
+async fn picture_delete(
+    caller: Caller,
+    State(st): State<AppState>,
+    Path((source, name)): Path<(String, String)>,
+) -> Result<Reply, Reply> {
+    picture_owner(&caller, &source)?;
+    Ok(if st.widgets.uploads().delete(&source, &name) { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }
+        .into_response())
+}
+/// An uploaded picture, for the page (open, like /art: the page has no token).
+async fn uploaded_art(State(st): State<AppState>, Path((source, file)): Path<(String, String)>) -> Reply {
+    match st.widgets.uploads().read(&source, &file) {
+        Some(jpeg) => (
+            [
+                (header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg")),
+                // the name carries the picture's hash: a replaced one is a new path
+                (header::CACHE_CONTROL, HeaderValue::from_static("max-age=604800, immutable")),
+            ],
+            jpeg,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 #[cfg(test)]
 mod settings_routes {
     use super::*;
@@ -740,6 +804,106 @@ mod settings_routes {
                 r#"{"aliases":["goo foe two"]}"#).await.unwrap().status(),
             StatusCode::NO_CONTENT
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod picture_routes {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::{Method, Request};
+    use tower::ServiceExt as _;
+
+    #[tokio::test]
+    async fn an_agent_uploads_a_screenshot_puts_it_on_a_note_and_the_page_loads_it() {
+        let root = std::env::temp_dir().join(format!("glass-pictures-http-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("glassd")).unwrap();
+        std::fs::write(root.join("glassd/owner.token"), "fixture-owner-token").unwrap();
+        std::fs::write(
+            root.join("tokens.toml"),
+            "[claude]\ntoken = \"claude-token-0123456789\"\nscopes = [\"notify\", \"widgets\", \"pictures\"]\n\
+             [plain]\ntoken = \"plain-token-0123456789\"\nscopes = [\"notify\", \"widgets\"]\n",
+        )
+        .unwrap();
+        let hub = Hub::new();
+        let widgets = crate::widgets::Widgets::new(hub.clone(), root.join("widgets.json"));
+        let notes = Notifier::new(hub.clone(), None);
+        notes.use_uploads(widgets.uploads().clone());
+        let state = AppState {
+            ctl: None,
+            notes: notes.clone(),
+            widgets,
+            auth: Auth::load(&root.join("glassd/owner.token"), &root.join("tokens.toml"), false),
+            art: crate::art::Art::new(&crate::config::Config::default().art),
+            hub,
+        };
+        let app = routes(state, &root);
+        let call = |method: Method, path: &str, token: &str, content: &str, body: Vec<u8>| {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", content)
+                .header("authorization", format!("Bearer {token}"));
+            app.clone().oneshot(request.body(Body::from(body)).unwrap())
+        };
+        let read = |r: axum::response::Response| async move {
+            axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec()
+        };
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(1200, 800, image::Rgb([10, 10, 10]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let png = png.into_inner();
+
+        // without the pictures scope: refused
+        let r = call(Method::PUT, "/api/pictures/plain/shot", "plain-token-0123456789", "image/png", png.clone())
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        // not as someone else
+        let r = call(Method::PUT, "/api/pictures/hermes/shot", "claude-token-0123456789", "image/png", png.clone())
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        let r =
+            call(Method::PUT, "/api/pictures/claude/shot", "claude-token-0123456789", "image/png", png).await.unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+        let up: Value = serde_json::from_slice(&read(r).await).unwrap();
+        assert_eq!(up["art"], "@shot");
+        let path = up["path"].as_str().unwrap().to_string();
+
+        let note = br#"{"title":"Settings page is live","art":"@shot"}"#.to_vec();
+        let r = call(Method::POST, "/api/notify", "claude-token-0123456789", "application/json", note).await.unwrap();
+        assert_eq!(r.status(), StatusCode::ACCEPTED);
+        assert_eq!(notes.active()[0].art.as_deref(), Some(path.as_str()));
+        // a picture that isn't one of its own uploads is refused, not dropped quietly
+        let bad = br#"{"title":"x","art":"https://tracker.example/p.png"}"#.to_vec();
+        let r = call(Method::POST, "/api/notify", "claude-token-0123456789", "application/json", bad).await.unwrap();
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+        let gallery = br#"{"kind":"gallery","label":"Photos","pictures":[{"art":"@shot","caption":"Lake"}]}"#.to_vec();
+        let r = call(Method::PUT, "/api/widgets/claude/photos", "claude-token-0123456789", "application/json", gallery)
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+        let w: Value = serde_json::from_slice(&read(r).await).unwrap();
+        assert_eq!(w["pictures"][0]["art"], path.as_str());
+
+        let r = app
+            .clone()
+            .oneshot(Request::get(path.split('?').next().unwrap()).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(&read(r).await[..2], &[0xFF, 0xD8]);
+        let r = app
+            .clone()
+            .oneshot(Request::get("/uploads/claude/..%2Findex.json").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -773,6 +773,33 @@ test('the holiday look survives the glass going off: nothing lays it out again o
  new Function('away','HOLI_START','HOLI_N','N',off)((a,b)=>{for(let i=a;i<b;i++)cleared.add(i);},HOLI_START,HOLI_N,N);
  for(let i=0;i<N;i++) assert.equal(cleared.has(i),i<HOLI_START||i>=HOLI_START+HOLI_N);
 });
+
+test('A gallery shows one of its pictures at a time, by the clock, whole on the shelf and alone in a corner', ()=>{
+ const {galleryAt} = require('../widget-system.js');
+ const pictures = [{art:'/uploads/hermes/a-0001.jpg?a=1.50',caption:'Lake Dillon'},{art:'/uploads/hermes/b-0002.jpg?a=0.75'}];
+ const g = {kind:'gallery',label:'Photos',seconds:20,pictures};
+ assert.equal(galleryAt(g, 0).k, 0);
+ assert.equal(galleryAt(g, 20000).k, 1);
+ assert.equal(galleryAt(g, 40000).k, 0);
+ assert.equal(galleryAt({...g, seconds:1}, 8000).k, 1);   // never faster than every 8 s
+ assert.equal(galleryAt({...g, pictures:[]}, 0), null);
+ const list = candidates(state({external:[external('photos',{...g,size:undefined,value:undefined})]}), 20000);
+ const w = list.find(w => w.id === 'sender/test/photos');
+ assert.equal(w.size, 'wide');
+ assert.equal(w.data.art, pictures[1].art);
+ const small = smallForm('gallery', w.data);
+ assert.equal(small.kind, 'message');
+ assert.equal(small.data.art, pictures[1].art);
+ assert.equal(small.data.caption, 'PHOTOS · 2/2');
+});
+
+test('A note with a picture takes the whole shelf and carries its picture', ()=>{
+ const list = candidates(state({notes:[{id:1,from:'claude',level:'info',title:'Settings page is live',art:'/uploads/claude/shot-00aa.jpg?a=1.78'}]}), now);
+ const n = list.find(w => w.id === 'local/notes');
+ assert.equal(n.size, 'wide');
+ assert.equal(n.data.art, '/uploads/claude/shot-00aa.jpg?a=1.78');
+});
+
 test('the rotation view sweeps live widgets in order and ends when none are left',()=>{
  const html=pageSource();
  const src=html.slice(html.indexOf('const BIG_ROT_S'),html.indexOf('// ---------- notes: every note'))

@@ -39,6 +39,9 @@ pub struct Note {
     /// Urgent even during quiet hours.
     #[serde(default)]
     pub critical: bool,
+    /// A picture with it (an agent's screenshot): the path of one of its sender's uploads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art: Option<String>,
     /// She's said it out loud (spoken when urgent, mentioned after a conversation, or read out).
     #[serde(default)]
     pub told: bool,
@@ -63,6 +66,9 @@ pub struct Incoming {
     pub ttl: Option<u64>,
     #[serde(default)]
     pub critical: bool,
+    /// A picture the sender uploaded first (`PUT /api/pictures/<source>/<name>`): "@<name>".
+    #[serde(default)]
+    pub art: Option<String>,
     /// Required on MQTT (anyone on the LAN can publish there); HTTP sends it as a header.
     #[serde(default)]
     pub token: Option<String>,
@@ -89,6 +95,8 @@ pub struct Notifier {
     hub: Hub,
     /// New notes on their way to the voice session for chimes and speech (None without one).
     deliver: Option<mpsc::UnboundedSender<Note>>,
+    /// Senders' uploaded pictures, once the widget store (which keeps them) is up.
+    uploads: Arc<Mutex<Option<crate::uploads::Uploads>>>,
 }
 
 impl Notifier {
@@ -99,11 +107,22 @@ impl Notifier {
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
         let next = notes.iter().map(|n| n.id).max().unwrap_or(0) + 1;
-        let n =
-            Self { notes: Arc::new(Mutex::new(notes)), next_id: Arc::new(Mutex::new(next)), file, hub, deliver: None };
+        let n = Self {
+            notes: Arc::new(Mutex::new(notes)),
+            next_id: Arc::new(Mutex::new(next)),
+            file,
+            hub,
+            deliver: None,
+            uploads: Default::default(),
+        };
         n.expire();
         n.publish();
         n
+    }
+
+    /// Lets notes carry their senders' uploaded pictures.
+    pub fn use_uploads(&self, uploads: crate::uploads::Uploads) {
+        *self.uploads.lock().unwrap() = Some(uploads);
     }
 
     /// Hands new notes to the voice session from now on.
@@ -120,6 +139,19 @@ impl Notifier {
         let from = clip(n.from.as_deref().or(source).unwrap_or("someone"), 24);
         let now = now_ms();
         let ttl = n.ttl.unwrap_or(3600).clamp(10, 7 * 24 * 3600);
+        // only one of its own uploads, kept as long as the note
+        let art = match n.art.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+            None => None,
+            Some(a) => {
+                match self.uploads.lock().unwrap().as_ref().and_then(|u| u.resolve(&from, a, now + ttl * 1000)) {
+                    Some(found) => Some(found?),
+                    None => return Err(
+                        "art must be one of your uploaded pictures: \"@<name>\" (PUT /api/pictures/<source>/<name>)"
+                            .into(),
+                    ),
+                }
+            }
+        };
         let note = Note {
             id: 0,
             from,
@@ -128,6 +160,7 @@ impl Notifier {
             body: clip(&n.body, 2000),
             key: n.key.map(|k| clip(&k, 64)),
             critical: n.critical,
+            art,
             told: false,
             created_ms: now,
             expires_ms: now + ttl * 1000,
@@ -249,7 +282,13 @@ impl Notifier {
         let notes: Vec<Value> = self
             .active()
             .iter()
-            .map(|n| json!({"id": n.id, "from": n.from, "level": n.level, "title": n.title, "body": n.body}))
+            .map(|n| {
+                let mut v = json!({"id": n.id, "from": n.from, "level": n.level, "title": n.title, "body": n.body});
+                if let Some(art) = &n.art {
+                    v["art"] = art.clone().into();
+                }
+                v
+            })
             .collect();
         self.hub.send(json!({"t": "notes", "notes": notes}));
     }
@@ -300,6 +339,7 @@ mod tests {
             key: key.map(String::from),
             ttl: None,
             critical: false,
+            art: None,
             token: None,
         }
     }

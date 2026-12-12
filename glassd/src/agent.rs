@@ -894,12 +894,21 @@ impl Tools {
                 // opens the view and checks there is something to show; the page drives the sweep.
                 if target.eq_ignore_ascii_case("all") {
                     let now = crate::clock::now_ms();
-                    let sender = self.widgets.all().iter().any(|w| w.expires_ms > now);
-                    let agenda = self.hub.sticky("agenda").is_some_and(|m| {
-                        m["events"].as_array().into_iter().flatten().any(|e| {
-                            e["end_ms"].as_u64().or(e["start_ms"].as_u64()).is_some_and(|end| end > now)
-                        })
+                    // same visibility rules as the page: hidden stays hidden, and the axon
+                    // activity feed is not a rotation target
+                    let prefs = self.widgets.preferences();
+                    let shown = |id: &str| !prefs.get(id).is_some_and(|p| p.hidden);
+                    let sender = self.widgets.all().iter().any(|w| {
+                        w.expires_ms > now
+                            && (w.source != "axon" || w.id != "activity")
+                            && shown(&format!("sender/{}/{}", w.source, w.id))
                     });
+                    let agenda = shown("local/agenda")
+                        && self.hub.sticky("agenda").is_some_and(|m| {
+                            m["events"].as_array().into_iter().flatten().any(|e| {
+                                e["end_ms"].as_u64().or(e["start_ms"].as_u64()).is_some_and(|end| end > now)
+                            })
+                        });
                     if !sender && !agenda {
                         return "There are no widgets to rotate through right now.".into();
                     }
@@ -2260,6 +2269,15 @@ mod tests {
                 "ai",
                 serde_json::from_value(json!({"kind":"stat","label":"AI","value":"1","ttl":600})).unwrap(),
             )
+            .unwrap();
+        // a hidden widget is not something to rotate through
+        widgets.hide_by_default("sender/prometheus/ai");
+        assert_eq!(
+            tools.run("show_widget", r#"{"target":"all"}"#).await,
+            "There are no widgets to rotate through right now."
+        );
+        widgets
+            .configure("sender/prometheus/ai", "show", None, None, None)
             .unwrap();
         let mut rx = hub.subscribe();
         assert_eq!(

@@ -121,9 +121,13 @@ function renderBig(){
 const BIG_ROT_S = 8;
 let bigRotOn = false, bigRot = {id: null, i: -1, at: 0};
 function bigRotateIds(now){
-  const ids = externalWidgets.filter(w => w.expires_ms > now)
+  // a hidden widget stays hidden: naming one is a request for it, naming all is not (the debug
+  // widget is live always and hidden by default; the page drops the axon activity feed too)
+  const ids = externalWidgets.filter(w => w.expires_ms > now && (w.source !== 'axon' || w.id !== 'activity'))
+    .filter(w => !widgetPreferences[`sender/${w.source}/${w.id}`]?.hidden)
     .map(w => `sender/${w.source}/${w.id}`).sort();
-  if (agendaLive.some(e => (e.end_ms || e.start_ms) > now)) ids.push('local/agenda');
+  if (!widgetPreferences['local/agenda']?.hidden
+    && agendaLive.some(e => (e.end_ms || e.start_ms) > now)) ids.push('local/agenda');
   return ids;
 }
 function bigRotateNext(ids, prev, now){

@@ -777,16 +777,20 @@ test('the rotation view sweeps live widgets in order and ends when none are left
  const html=pageSource();
  const src=html.slice(html.indexOf('const BIG_ROT_S'),html.indexOf('// ---------- notes: every note'))
    .replace(/\/\*[\s\S]*?\*\/|\/\/.*/g,'')
-   .replace(/\bexternalWidgets\b/,'EXT').replace(/\bagendaLive\b/,'AG');
- const scope={EXT:[],AG:[]};
+   .replace(/\bexternalWidgets\b/g,'EXT').replace(/\bagendaLive\b/g,'AG').replace(/\bwidgetPreferences\b/g,'WP');
+ const scope={EXT:[],AG:[],WP:{}};
  const {bigRotateIds,bigRotateNext}=new Function('s',
    'with(s){'+src+'; return {bigRotateIds,bigRotateNext};}')(scope);
  const live=(source,id,exp)=>({source,id,expires_ms:exp});
  const now=1000000;
- // stable order: sender widgets sorted by id, the calendar last when something is ahead
- scope.EXT=[live('z','ai',now+60000),live('a','bot',now+60000),live('g','gone',now-1)];
+ // stable order: sender widgets sorted by id, the calendar last when something is ahead;
+ // widgets he hid stay hidden, and the axon activity feed is never a rotation target
+ scope.EXT=[live('z','ai',now+60000),live('a','bot',now+60000),live('g','gone',now-1),live('axon','activity',now+60000)];
  scope.AG=[{title:'Now',end_ms:now-1}];
  assert.deepEqual(bigRotateIds(now),['sender/a/bot','sender/z/ai']);
+ scope.WP={'sender/a/bot':{hidden:true},'local/agenda':{hidden:true}};
+ assert.deepEqual(bigRotateIds(now),['sender/z/ai']);
+ scope.WP={};
  scope.AG=[{title:'Next',start_ms:now+60000}];
  assert.deepEqual(bigRotateIds(now),['sender/a/bot','sender/z/ai','local/agenda']);
  // the sweep: 8 s each, wraps, an expired widget yields the place right after it, empty = null

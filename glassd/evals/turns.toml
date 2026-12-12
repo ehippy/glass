@@ -976,7 +976,7 @@ say = "Rotate the widgets full screen."
 route = "rule: rotate through the widgets"
 [[case]]
 say = "Widget slideshow."
-route = "rule: rotate through the widgets"
+route = "rule: widget slideshow"
 # never-fire: a negation, a corner rotation (rotate_widgets' ground), and closing the view
 [[case]]
 say = "Don't rotate through the widgets."
@@ -987,4 +987,13 @@ route = "model"
 tools = ["rotate_widgets"]
 [[case]]
 say = "Close the widget slideshow."
+route = "model"
+[[case]]
+say = "End the widget slideshow."
+route = "model"
+[[case]]
+say = "Cancel the widget slideshow."
+route = "model"
+[[case]]
+say = "What's a widget slideshow?"
 route = "model"

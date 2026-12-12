@@ -997,3 +997,6 @@ route = "model"
 [[case]]
 say = "What's a widget slideshow?"
 route = "model"
+[[case]]
+say = "Rotate through the widgets top left."
+route = "model"

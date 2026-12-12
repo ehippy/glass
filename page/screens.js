@@ -132,12 +132,12 @@ function bigRotateIds(now){
 }
 function bigRotateNext(ids, prev, now){
   // one pure step of the sweep: hold the shown widget until its seconds are up, then move to
-  // the next; a widget that expired mid-turn yields the place right after it; null = nothing left
+  // the next; a widget that expired mid-turn yields its own place to whoever slid into it
   if (!ids.length) return {id: null, i: -1, at: now};
   const k = ids.indexOf(prev.id);
   if (k >= 0 && now - prev.at < BIG_ROT_S * 1000) return {id: prev.id, i: k, at: prev.at};
-  // start before the first (-1); keep the expired widget's remembered place when it left the list
-  const from = k >= 0 ? k : (prev.id ? prev.i : -1);
+  // start before the first (-1); an expired widget keeps its place by standing one before it
+  const from = k >= 0 ? k : (prev.id ? prev.i - 1 : -1);
   const i = ((from + 1) % ids.length + ids.length) % ids.length;
   return {id: ids[i], i, at: now};
 }

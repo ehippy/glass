@@ -802,4 +802,11 @@ test('the rotation view sweeps live widgets in order and ends when none are left
  s=bigRotateNext(ids,s,now+16000); assert.equal(s.id,'sender/a/bot');
  s=bigRotateNext(ids.filter(i=>i!=='sender/a/bot'),s,now+16500); assert.equal(s.id,'sender/z/ai');
  assert.deepEqual(bigRotateNext([],s,now+17000),{id:null,i:-1,at:now+17000});
+ // expiry mid-sweep hands the freed place to the next widget (three-widget sweep, review on #51)
+ scope.EXT=[live('z','ai',now+60000),live('a','bot',now+60000),live('m','mid',now+60000)];
+ const three=bigRotateIds(now);
+ assert.deepEqual(three,['sender/a/bot','sender/m/mid','sender/z/ai']);
+ s=bigRotateNext(three,{id:null,i:-1,at:0},now); assert.equal(s.id,'sender/a/bot');
+ s=bigRotateNext(three,s,now+8000); assert.equal(s.id,'sender/m/mid');
+ s=bigRotateNext(three.filter(i=>i!=='sender/m/mid'),s,now+9000); assert.equal(s.id,'sender/z/ai');
 });

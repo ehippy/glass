@@ -46,7 +46,7 @@ kill_words = ["don't", "dont", "not", "never", "stop"]
 match = ["rotate through the widgets", "rotate through all the widgets", "rotate through all my widgets", "rotate through my widgets", "rotate through every widget", "rotate through each widget", "cycle through the widgets", "rotate the widgets full screen", "rotate all the widgets full screen"]
 tool = "show_widget"
 args = { target = "all" }
-push_after = ["and", "in", "on", "corner", "shelf", "center"]
+push_after = ["and", "in", "on", "corner", "shelf", "center", "top", "bottom", "left", "right"]
 kill_words = ["don't", "dont", "not", "never", "no", "stop", "close", "hide", "dismiss"]
 
 # the bare shortform: said alone ("widget slideshow"), same lesson as the catalog shortforms

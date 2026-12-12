@@ -38,6 +38,17 @@ args = { target = "local/agenda" }
 push_after = ["and", "in", "on", "corner", "shelf", "center", "widget"]
 kill_words = ["don't", "dont", "not", "never", "stop"]
 
+# the rotation view: every widget full screen in turn. Phrases are contiguous
+# (match_rule), so the "all/my/every" shapes are each spelled out. They keep "through" or the
+# full-screen words: bare "rotate the widgets" belongs to corner rotation ("rotate the widgets
+# in the top left" is rotate_widgets' ground, via the model).
+[[rule]]
+match = ["rotate through the widgets", "rotate through all the widgets", "rotate through all my widgets", "rotate through my widgets", "rotate through every widget", "rotate through each widget", "cycle through the widgets", "widget slideshow", "rotate the widgets full screen", "rotate all the widgets full screen"]
+tool = "show_widget"
+args = { target = "all" }
+push_after = ["and", "in", "on", "corner", "shelf", "center"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "close", "hide", "dismiss"]
+
 # web pages: closing is instant; showing one goes to the model, which knows the saved names
 [[rule]]
 match = ["close the dashboard", "close the page", "close the web page", "close the website", "take down the dashboard", "hide the dashboard", "close grafana"]

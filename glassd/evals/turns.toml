@@ -963,3 +963,28 @@ route = "rule: show my agenda"
 [[case]]
 say = "Show my agenda on the shelf."
 route = "model"
+
+# ---- issue #9: the rotation view, every widget full screen in turn
+[[case]]
+say = "Rotate through the widgets."
+route = "rule: rotate through the widgets"
+[[case]]
+say = "Albedo, rotate through all the widgets."
+route = "rule: rotate through the widgets"
+[[case]]
+say = "Rotate the widgets full screen."
+route = "rule: rotate through the widgets"
+[[case]]
+say = "Widget slideshow."
+route = "rule: rotate through the widgets"
+# never-fire: a negation, a corner rotation (rotate_widgets' ground), and closing the view
+[[case]]
+say = "Don't rotate through the widgets."
+route = "model"
+[[case]]
+say = "Rotate the dinners and the Christmas countdown in the top left."
+route = "model"
+tools = ["rotate_widgets"]
+[[case]]
+say = "Close the widget slideshow."
+route = "model"

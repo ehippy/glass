@@ -773,3 +773,29 @@ test('the holiday look survives the glass going off: nothing lays it out again o
  new Function('away','HOLI_START','HOLI_N','N',off)((a,b)=>{for(let i=a;i<b;i++)cleared.add(i);},HOLI_START,HOLI_N,N);
  for(let i=0;i<N;i++) assert.equal(cleared.has(i),i<HOLI_START||i>=HOLI_START+HOLI_N);
 });
+test('the rotation view sweeps live widgets in order and ends when none are left',()=>{
+ const html=pageSource();
+ const src=html.slice(html.indexOf('const BIG_ROT_S'),html.indexOf('// ---------- notes: every note'))
+   .replace(/\/\*[\s\S]*?\*\/|\/\/.*/g,'')
+   .replace(/\bexternalWidgets\b/,'EXT').replace(/\bagendaLive\b/,'AG');
+ const scope={EXT:[],AG:[]};
+ const {bigRotateIds,bigRotateNext}=new Function('s',
+   'with(s){'+src+'; return {bigRotateIds,bigRotateNext};}')(scope);
+ const live=(source,id,exp)=>({source,id,expires_ms:exp});
+ const now=1000000;
+ // stable order: sender widgets sorted by id, the calendar last when something is ahead
+ scope.EXT=[live('z','ai',now+60000),live('a','bot',now+60000),live('g','gone',now-1)];
+ scope.AG=[{title:'Now',end_ms:now-1}];
+ assert.deepEqual(bigRotateIds(now),['sender/a/bot','sender/z/ai']);
+ scope.AG=[{title:'Next',start_ms:now+60000}];
+ assert.deepEqual(bigRotateIds(now),['sender/a/bot','sender/z/ai','local/agenda']);
+ // the sweep: 8 s each, wraps, an expired widget yields the place right after it, empty = null
+ scope.AG=[]; const ids=bigRotateIds(now);
+ let s=bigRotateNext(ids,{id:null,i:-1,at:0},now);
+ assert.equal(s.id,'sender/a/bot');
+ s=bigRotateNext(ids,s,now+7000); assert.equal(s.id,'sender/a/bot');
+ s=bigRotateNext(ids,s,now+8000); assert.equal(s.id,'sender/z/ai');
+ s=bigRotateNext(ids,s,now+16000); assert.equal(s.id,'sender/a/bot');
+ s=bigRotateNext(ids.filter(i=>i!=='sender/a/bot'),s,now+16500); assert.equal(s.id,'sender/z/ai');
+ assert.deepEqual(bigRotateNext([],s,now+17000),{id:null,i:-1,at:now+17000});
+});

@@ -112,6 +112,32 @@ function renderBig(){
   el.classList.add('show');
 }
 
+// ---------- widget rotation: every widget, full screen, in turn ----------
+// "Rotate through the widgets": each live widget takes the whole glass for BIG_ROT_S seconds,
+// then the next arrives with its own build (frame.js ticks the sweep once a second). The order
+// is stable — live sender widgets sorted by id, then the calendar when something is coming up.
+// Notes, the week board and the video keep their own full-screen views, so they stay out of the
+// rotation. Dismissed like any full-screen view; when nothing is live left, the view closes.
+const BIG_ROT_S = 8;
+let bigRotOn = false, bigRot = {id: null, i: -1, at: 0};
+function bigRotateIds(now){
+  const ids = externalWidgets.filter(w => w.expires_ms > now)
+    .map(w => `sender/${w.source}/${w.id}`).sort();
+  if (agendaLive.some(e => (e.end_ms || e.start_ms) > now)) ids.push('local/agenda');
+  return ids;
+}
+function bigRotateNext(ids, prev, now){
+  // one pure step of the sweep: hold the shown widget until its seconds are up, then move to
+  // the next; a widget that expired mid-turn yields the place right after it; null = nothing left
+  if (!ids.length) return {id: null, i: -1, at: now};
+  const k = ids.indexOf(prev.id);
+  if (k >= 0 && now - prev.at < BIG_ROT_S * 1000) return {id: prev.id, i: k, at: prev.at};
+  // start before the first (-1); keep the expired widget's remembered place when it left the list
+  const from = k >= 0 ? k : (prev.id ? prev.i : -1);
+  const i = ((from + 1) % ids.length + ids.length) % ids.length;
+  return {id: ids[i], i, at: now};
+}
+
 // ---------- notes: every note, full screen ----------
 // "Show my notes": the whole inbox in large crisp type, most important first. The type shrinks
 // (to three-quarters) before anything pages; only then does it scroll a screenful at a time.

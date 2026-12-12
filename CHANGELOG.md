@@ -10,6 +10,10 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-12
+
+- The glass can rotate through your widgets: say "rotate through the widgets" and every widget takes the whole screen in turn until you close it
+
 ## 2026-12-11
 - The small marks in the corner widgets are sharp again: a health sparkline is a thin line, not a bar of glow
 - Widget content now stays inside its own box: a long to-do list pages its overflow instead of writing across the widget beneath it

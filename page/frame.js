@@ -224,6 +224,12 @@ function tick(now){
     lastSecond = second;
     night = nightFactor();
     if (cur === 'widget' && bigWidget()?.kind === 'countdown') renderBig();
+    // the rotation view: land the next widget when its turn is up; an empty sweep closes the view
+    if (cur === 'widget' && bigRotOn){
+      bigRot = bigRotateNext(bigRotateIds(Date.now()), bigRot, Date.now());
+      if (!bigRot.id){ bigRotOn = false; stage.dismiss(); refreshStage(); }
+      else if (bigRot.id !== bigTarget){ bigTarget = bigRot.id; bigLast = null; renderBig(); uploadScene(false); }
+    }
     // a long inbox turns a screenful every 14 s
     if (cur === 'notes' && notesPages > 1 && second % 14 === 0){ notesPage = (notesPage + 1) % notesPages; uploadScene(true); }
     if (cur === 'timer'){

@@ -47,7 +47,7 @@ more = ["Show my notes", "Read my notes", "Clear my notes"]
 [[group]]
 name = "Screen & widgets"
 examples = ["Show me my widgets", "Put my shopping list up: eggs, milk, coffee", "Clear the screen"]
-more = ["Show the widget list", "Show the widget layout", "What's on screen?", "Pin the weather", "Rotate the dinners and the Christmas countdown in the top left", "Captions on", "Make it glitch", "What scenes do I have?", "Save this as Evening", "Show Morning when I walk up", "Show me a picture of a capybara"]
+more = ["Show the widget list", "Show the widget layout", "What's on screen?", "Pin the weather", "Rotate the dinners and the Christmas countdown in the top left", "Rotate through all the widgets", "Captions on", "Make it glitch", "What scenes do I have?", "Save this as Evening", "Show Morning when I walk up", "Show me a picture of a capybara"]
 
 [[group]]
 name = "Music"

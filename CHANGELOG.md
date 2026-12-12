@@ -10,13 +10,21 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-12
+
+- The glass can rotate through your widgets: say "rotate through the widgets" and every widget takes the whole screen in turn until you close it
+- Agents can put a picture on a note now: Claude can show you a screenshot of what it just built, beside its words on the shelf and above them in "show my notes"
+- Agents can send a photo gallery: one picture at a time across the shelf, drifting slowly and fading into the next, with its caption under it, and full screen when you ask for it
+- Pictures from agents have no frame on the glass: their edges fade into the dark
+
+## 2026-12-11
+- The small marks in the corner widgets are sharp again: a health sparkline is a thin line, not a bar of glow
+- Widget content now stays inside its own box: a long to-do list pages its overflow instead of writing across the widget beneath it
+
 ## 2026-12-10
 - The ink is right on the big panel again: the clock, the date and every reading come up solid instead of a faint dusting
 - The seven-day forecast shows its weather picture beside each day again, instead of piling all seven into one blob in the middle of the glass
 - A forecast hour whose picture is unknown loses only that picture, not the whole forecast
-- Agents can put a picture on a note now: Claude can show you a screenshot of what it just built, beside its words on the shelf and above them in "show my notes"
-- Agents can send a photo gallery: one picture at a time across the shelf, drifting slowly and fading into the next, with its caption under it, and full screen when you ask for it
-- Pictures from agents have no frame on the glass: their edges fade into the dark
 
 ## 2026-12-08
 - Her picture deck is gone: she no longer draws pictures of herself or runs the picture slideshow

@@ -174,10 +174,15 @@ function widgetGeometry(slot){
   if (slot === 'center') return {shelf:true, center:true, x:WX, y:Math.round(tc.CH * 0.165),
     width:tc.CW - WX * 2, height:Math.round(tc.CH * 0.415), right:false, align:'left'};
   if (slot.startsWith('shelf')){
-    // a band across the lower screen, under the resting clock and above the bottom corners
+    // a band across the lower screen, under the resting clock and above the bottom corners. It stops
+    // short of a bottom corner's tall box (a gauge case grows up from the corner's baseline): a full
+    // shelf's last rows used to fall among the readings under it, 2026-12-11 (the TODAY list ran
+    // through Glass health).
     const gap = 20, full = slot === 'shelf', width = full ? tc.CW - WX * 2 : (tc.CW - WX * 2 - gap) / 2;
-    return {shelf:true, x:slot === 'shelf-right' ? WX + width + gap : WX, y:Math.round(tc.CH * 0.60),
-      width, height:Math.round(tc.CH * 0.25), right:false, align:'left'};
+    const y = Math.round(tc.CH * 0.60);
+    return {shelf:true, x:slot === 'shelf-right' ? WX + width + gap : WX, y, width,
+      height:Math.min(Math.round(tc.CH * 0.25), tc.CH - y - (WY + 28) - (CORNER_GAUGE_H - 34) - 8),
+      right:false, align:'left'};
   }
   const right = slot.endsWith('right'), bottom = slot.startsWith('bottom');
   return {right, x:right ? tc.CW - WX : WX, y:bottom ? tc.CH - WY - 28 : WY,
@@ -228,6 +233,8 @@ function widgetBox(geo){
   return {x:geo.x, y:geo.y, w, h};
 }
 const boxRowY = (b, k) => b.y + 56 + k * 34;
+// how many 34-px rows a box holds: the last one keeps its tails inside the box's bottom edge
+const boxRowFit = b => Math.max(1, Math.floor((b.h - 68) / 34) + 1);
 // A dense list (the debug widget): small type, each row wrapped to the lines it needs (three at
 // most), as many rows as the box holds. Where each row goes, for its words and its mark alike.
 const DENSE = {top:38, size:13, value:11, line:16, gap:5, indent:13, mark:3.2};
@@ -401,6 +408,8 @@ function boxParticles(w, geo, i0, i1){
     if (tc){ tc.g.save(); tc.g.fillStyle = '#000'; tc.g.fillRect(region.x, region.y, region.w, region.h); tc.g.restore(); }
     else tc = textCanvas();
     tc.g.save(); tc.g.lineCap = 'round'; tc.g.lineJoin = 'round';
+    // the box's marks and lines stop at its edge too, as its words do
+    tc.g.beginPath(); tc.g.rect(region.x, region.y, region.w, region.h); tc.g.clip();
     fn(tc.g); tc.g.restore();
     fillFrom(a, z, harvest(tc, region), tc, 0.001); tint(a, z, color);
   };
@@ -412,10 +421,12 @@ function boxParticles(w, geo, i0, i1){
     return i0 + per * rows.length;
   }
   if (w.kind === 'list' || w.kind === 'checklist'){
-    const sparks = d.items.filter(it => Array.isArray(it.points) && it.points.length > 1).length;
+    // rows the box holds, and only those: nothing of a fuller list goes outside the container
+    const shown = d.items.slice(0, boxRowFit(b));
+    const sparks = shown.filter(it => Array.isArray(it.points) && it.points.length > 1).length;
     // marks get a slice each; rows with history share what's left for their sparklines
-    const per = Math.min(sparks ? 90 : 160, Math.floor(n / Math.max(1, d.items.length + sparks * 2)));
-    d.items.forEach((it, k) => {
+    const per = Math.min(sparks ? 90 : 160, Math.floor(n / Math.max(1, shown.length + sparks * 2)));
+    shown.forEach((it, k) => {
       const check = w.kind === 'checklist';
       if (!check && !it.state && !it.source) return;     // no status, no mark (a readout's row)
       const state = check ? (it.ok ? 'running' : 'error') : markFor(it.state);
@@ -640,9 +651,16 @@ function noteBodyLines(g, body, width){
 function paintWidgetText(g,tc,list,only=null){
   g.textBaseline = 'middle';
   const fit=(text,role,width)=>fitText(g,text,role,width);
+  // No widget's words reach past its own place on the glass: a shelf and the center paint inside
+  // their box, a corner inside its band of the row. The outer pass saves and restores around this
+  // loop, so the one clip left over by the last widget is unwound there.
+  let clipped = false;
   for (const w of list){
+    if (clipped){ g.restore(); clipped = false; }    // drop the previous widget's border
     if (only && !only(w)) continue;
     if (w.kind === 'video'){ widgetState.renderedText.set(w.id, []); continue; }
+    const border = textRegion(w.slot);
+    g.save(); g.beginPath(); g.rect(border.x, border.y, border.w, border.h); g.clip(); clipped = true;
     const rendered=[];widgetState.renderedText.set(w.id,rendered);
     const paint=(text,x,y)=>{g.fillText(text,x,y);rendered.push({text,x,y});};
     const geo = widgetGeometry(w.slot), d = w.data;
@@ -698,6 +716,7 @@ function paintWidgetText(g,tc,list,only=null){
       paint(fit(label,'detail',available),x,geo.y+29);
     }
   }
+  if (clipped) g.restore();   // the last widget's border; the next pass starts clean
 }
 // A corner message with nothing in the other corner of its row takes the whole row: an agent's
 // report reads across the top instead of being squeezed and cut in half the width.
@@ -854,8 +873,9 @@ function paintBox(g, w, geo, paint){
       if (!lines.length) lines = [''];
       return {v, lines};
     });
-    // a row's first line sits ROW below the last row's; its second, LINE below its first
-    const ROW = 34, LINE = 22, room = b.h - 48, pages = [[]];
+    // a row's first line sits ROW below the last row's; its second, LINE below its first. The room
+    // stops a row's last line (half a line of ink below its centre) at the box's bottom edge.
+    const ROW = 34, LINE = 22, room = b.h - 68, pages = [[]];
     let off = 0;
     for (const r of rows){
       if (pages[pages.length - 1].length && off + LINE * (r.lines.length - 1) > room){ pages.push([]); off = 0; }
@@ -880,7 +900,7 @@ function paintBox(g, w, geo, paint){
     return;
   }
   if (w.kind === 'list' || w.kind === 'checklist'){
-    d.items.forEach((it, k) => {
+    d.items.slice(0, boxRowFit(b)).forEach((it, k) => {
       const y = boxRowY(b, k);
       let room = b.w - 24;
       if (it.value){

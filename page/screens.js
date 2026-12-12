@@ -93,6 +93,7 @@ function renderBig(){
     // a gallery full screen: its picture as big as the glass allows below the caption, whole, and
     // its line under it; the next one every `seconds` (frame.js re-renders on the turn)
     const g = GlassWidgets.galleryAt(w, Date.now());
+    bigGalleryAt = g?.k;   // what is up, so the tick redraws only on a turn
     if (g){
       const a = artAspect(g.art), top = L.head + 40, bottom = 960 - (g.caption ? 150 : 90);
       const pw = Math.round(Math.min(L.w, (bottom - top) * a)), ph = Math.round(pw / a);
@@ -123,6 +124,36 @@ function renderBig(){
   }
   el.innerHTML = html;
   el.classList.add('show');
+}
+
+// ---------- widget rotation: every widget, full screen, in turn ----------
+// "Rotate through the widgets": each live widget takes the whole glass for BIG_ROT_S seconds,
+// then the next arrives with its own build (frame.js ticks the sweep once a second). The order
+// is stable — live sender widgets sorted by id, then the calendar when something is coming up.
+// Notes, the week board and the video keep their own full-screen views, so they stay out of the
+// rotation. Dismissed like any full-screen view; when nothing is live left, the view closes.
+const BIG_ROT_S = 8;
+let bigRotOn = false, bigRot = {id: null, i: -1, at: 0};
+function bigRotateIds(now){
+  // a hidden widget stays hidden: naming one is a request for it, naming all is not (the debug
+  // widget is live always and hidden by default; the page drops the axon activity feed too)
+  const ids = externalWidgets.filter(w => w.expires_ms > now && (w.source !== 'axon' || w.id !== 'activity'))
+    .filter(w => !widgetPreferences[`sender/${w.source}/${w.id}`]?.hidden)
+    .map(w => `sender/${w.source}/${w.id}`).sort();
+  if (!widgetPreferences['local/agenda']?.hidden
+    && agendaLive.some(e => (e.end_ms || e.start_ms) > now)) ids.push('local/agenda');
+  return ids;
+}
+function bigRotateNext(ids, prev, now){
+  // one pure step of the sweep: hold the shown widget until its seconds are up, then move to
+  // the next; a widget that expired mid-turn yields its own place to whoever slid into it
+  if (!ids.length) return {id: null, i: -1, at: now};
+  const k = ids.indexOf(prev.id);
+  if (k >= 0 && now - prev.at < BIG_ROT_S * 1000) return {id: prev.id, i: k, at: prev.at};
+  // start before the first (-1); an expired widget keeps its place by standing one before it
+  const from = k >= 0 ? k : (prev.id ? prev.i - 1 : -1);
+  const i = ((from + 1) % ids.length + ids.length) % ids.length;
+  return {id: ids[i], i, at: now};
 }
 
 // ---------- notes: every note, full screen ----------

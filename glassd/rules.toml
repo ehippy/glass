@@ -38,6 +38,25 @@ args = { target = "local/agenda" }
 push_after = ["and", "in", "on", "corner", "shelf", "center", "widget"]
 kill_words = ["don't", "dont", "not", "never", "stop"]
 
+# the rotation view: every widget full screen in turn. Phrases are contiguous
+# (match_rule), so the "all/my/every" shapes are each spelled out. They keep "through" or the
+# full-screen words: bare "rotate the widgets" belongs to corner rotation ("rotate the widgets
+# in the top left" is rotate_widgets' ground, via the model).
+[[rule]]
+match = ["rotate through the widgets", "rotate through all the widgets", "rotate through all my widgets", "rotate through my widgets", "rotate through every widget", "rotate through each widget", "cycle through the widgets", "rotate the widgets full screen", "rotate all the widgets full screen"]
+tool = "show_widget"
+args = { target = "all" }
+push_after = ["and", "in", "on", "corner", "shelf", "center", "top", "bottom", "left", "right"]
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "close", "hide", "dismiss"]
+
+# the bare shortform: said alone ("widget slideshow"), same lesson as the catalog shortforms
+# (issue #83) — with two words of slack, "end the widget slideshow" would restart the sweep
+[[rule]]
+match = ["widget slideshow", "start the widget slideshow", "show the widget slideshow"]
+tool = "show_widget"
+args = { target = "all" }
+exact = true
+
 # web pages: closing is instant; showing one goes to the model, which knows the saved names
 [[rule]]
 match = ["close the dashboard", "close the page", "close the web page", "close the website", "take down the dashboard", "hide the dashboard", "close grafana"]

@@ -229,8 +229,14 @@ function tick(now){
       // a gallery turns to its next picture
       else if (big?.kind === 'gallery'){
         const k = GlassWidgets.galleryAt(big, Date.now())?.k;
-        if (k !== bigGalleryAt){ bigGalleryAt = k; renderBig(); }
+        if (k !== bigGalleryAt) renderBig();
       }
+    }
+    // the rotation view: land the next widget when its turn is up; an empty sweep closes the view
+    if (cur === 'widget' && bigRotOn){
+      bigRot = bigRotateNext(bigRotateIds(Date.now()), bigRot, Date.now());
+      if (!bigRot.id){ bigRotOn = false; stage.dismiss(); refreshStage(); }
+      else if (bigRot.id !== bigTarget){ bigTarget = bigRot.id; bigLast = null; renderBig(); uploadScene(false); }
     }
     // a long inbox turns a screenful every 14 s
     if (cur === 'notes' && notesPages > 1 && second % 14 === 0){ notesPage = (notesPage + 1) % notesPages; uploadScene(true); }
@@ -350,7 +356,9 @@ function tick(now){
     // Dots are sized against the canvas, not the pixel grid: the 2.6 px of a 768-high window is 6.5 px
     // on the mirror's 1920, where the same swarm covers over six times the area. Held at 2.6 device px
     // the letters never overlap into ink on the panel — they stay a dusting. DPR is already inside H.
-    f1(pPts, 'uAspect', aspect); f1(pPts, 'uPx', 2.6 * H / 768); f1(pPts, 'uStarStart', END);
+    // Widget swarm is the exception (uPxW): its marks trace strokes tuned thin, and a wider dot smears
+    // a sparkline into a bar. It keeps the old view-sized dot.
+    f1(pPts, 'uAspect', aspect); f1(pPts, 'uPx', 2.6 * H / 768); f1(pPts, 'uPxW', 2.6 * DPR); f1(pPts, 'uStarStart', END);
     f1(pPts, 'uQuiv', G.quivT > 0 ? G.quivA : 0); f1(pPts, 'uSeed', (tAll * 60) % 1000); f1(pPts, 'uFlick', G.flick);
     f2(pPts, 'uShake', G.shake[0], G.shake[1]);
     f1(pPts, 'uTime', tAll); f1(pPts, 'uBreath', breath); f1(pPts, 'uBright', brightNow * night);

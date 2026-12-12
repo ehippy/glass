@@ -78,3 +78,61 @@ test('a dot is sized against the canvas, so the ink is as thick on the panel as 
  assert.equal(px(1536,2),px(768,1)*2,'and ?dpr=2 still doubles the dots for its own render scale');
  assert.equal(px(1920,1)/px(768,1),1920/768,'nothing but the canvas height moves between the two');
 });
+
+// Scaling the scene's dots for the panel scaled the widget swarm with them, and a sparkline drawn by
+// 6.5 px dots tracing a hairline stroke turned to a smeared bar on the mirror within a day of shipping.
+const pxWExpr=/f1\(pPts,\s*'uPxW',\s*([^;]+)\);/.exec(read('page/frame.js'))[1];
+const pxw=(H,DPR)=>vm.runInNewContext(`(${pxWExpr})`,{H,DPR});
+
+test('a widget mark keeps its view-sized dot whatever the canvas is',()=>{
+ assert.equal(pxw(1920,1),2.6,'the mirror draws it no fatter than the window it was tuned in');
+ assert.equal(pxw(1536,2),pxw(768,1)*2,'and ?dpr=2 still doubles it for its own render scale');
+ assert.equal(pxw(1920,1),px(768,1),'no canvas height moves it at all');
+ const vs=read('page/gl.js');
+ assert.match(vs,/gl_PointSize\s*=\s*\(widget \? uPxW : uPx\)/,'and the shader picks the widget size for the widget swarm');
+ assert.ok(vs.indexOf('bool widget')<vs.indexOf('gl_PointSize'),'which it knows before the size is set');
+});
+
+// ---------- staying in the container ----------
+// The ink pass shows every word the canvas is painted, wherever it lands (see the INK pass in
+// frame.js), and the full-screen pass made a widget's place on the glass its only border. A full
+// TODAY list painted its last wrapped rows past the shelf's bottom edge, which itself reached 32 px
+// into the corner gauges' box: the list read through Glass health's readings, 2026-12-11. The shelf
+// now stops above a bottom corner's tall box, a list's rows stop at the box's edge, and every
+// widget paints inside a clip of its own place.
+const wsrc=read('page/widgets.js');
+const WY=+(/const WX = \d+, WY = (\d+)/.exec(wsrc)||[,'64'])[1];
+const CGH=+(/const CORNER_GAUGE_H = (\d+)/.exec(wsrc)||[,'118'])[1];
+const shelfHExpr=/height:(Math\.min\(Math\.round\(tc\.CH \* 0\.25\), [^;]+?\)),\s*right:false/.exec(wsrc)[1];
+const shelfH=(CH)=>vm.runInNewContext(`(${shelfHExpr})`,
+  {tc:{CH},y:Math.round(CH*0.60),WY,CORNER_GAUGE_H:CGH});
+const rowFitExpr=/const boxRowFit = b => (Math[^;]+);/.exec(wsrc)[1];
+const rowFit=b=>vm.runInNewContext(`(${rowFitExpr})`,{b});
+
+test('the shelf box stops above a bottom corner gauge case, so its rows read over nothing',()=>{
+ assert.equal(shelfH(960),200,'the panel: 200 tall, bottom at 776');
+ const y=576,shelfBottom=y+shelfH(960);
+ const gaugeTop=960-WY-28-CGH+34;                    // see gaugeBox: it grows up from the corner
+ assert.ok(shelfBottom<=gaugeTop-8,`shelf bottom ${shelfBottom} clears the gauge box at ${gaugeTop}`);
+ // a tall narrow window (the old cap was pure CH/4): still no reach into the corner's box
+ for(const CH of [768,1280]){const yy=Math.round(CH*0.60);
+   assert.ok(yy+shelfH(CH)<=CH-(WY+28)-CGH+34-8,`and at CH ${CH}`);}
+});
+
+test('a list keeps its rows inside the box: paged rows, marked rows, and their swarm alike',()=>{
+ assert.match(wsrc,/const ROW = 34, LINE = 22, room = b\.h - 68/,'a paged list rooms its wrapped tail in');
+ assert.equal((wsrc.match(/\.slice\(0, boxRowFit\(b\)\)/g)||[]).length,2,
+   'the marked rows are cut the same way for the words and for the swarm');
+ for(const h of [100,120,150,200,240]){
+   const lastRow=56+(rowFit({h})-1)*34;
+   assert.ok(lastRow+12<=h,`box height ${h}: last row centre ${lastRow} keeps its tails in`);
+ }
+});
+
+test('every widget paints inside a clip of its own place, and its marks inside the box',()=>{
+ assert.match(wsrc,/const border = textRegion\(w\.slot\);\s*g\.save\(\); g\.beginPath\(\); g\.rect\(border\.x, border\.y, border\.w, border\.h\); g\.clip\(\)/,
+   'words stop at the widget region: the shelf box, the center, the corner band');
+ assert.match(wsrc,/if \(clipped\) g\.restore\(\);/,'and the pass leaves the canvas stack as it found it');
+ assert.match(wsrc,/tc\.g\.beginPath\(\); tc\.g\.rect\(region\.x, region\.y, region\.w, region\.h\); tc\.g\.clip\(\);/,
+   'sparklines, marks and rings stop at the box too');
+});

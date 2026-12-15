@@ -5,6 +5,18 @@ still what this document argues it is.** The parts below that were built are mar
 weren't are still plans, and the measurements this document asks for have not all been taken. Sources
 for every protocol claim are at the bottom, with what was read in each.
 
+**Where it stands on the mirror.** Merged and running (`ba58df4`, `6f6b61d`), and this household has
+said yes: `[cast] enabled = true`, `access = "paired"`. The receiver itself is not installed yet,
+because that touches the Pi as root and the repo's rule is that system packages are root-owned things
+installed by apt — so nothing here pretends around it. Until `tools/glass-cast.sh --install` runs,
+glassd logs `cast: on, but uxplay isn't installed` once at start, advertises nothing, and answers
+"casting is asked for but isn't listening, because uxplay isn't installed". The Pi runs no firewall, so
+the ports were never the obstacle; `uxplay` sits in its apt index at 1.71.1-1.
+
+Nobody has measured anything, so everything below about a Pi 5 carrying 1080p60 H.264 is engineering
+judgment rather than a number: Phase 0 is unbuilt, and "is the quality acceptable" stays unanswered
+until someone mirrors a phone onto the bedroom mirror and watches it for an evening.
+
 ## What shipped, and what did not
 
 Built, on this branch, as `cast.rs` plus a `cast` plugin:
@@ -587,39 +599,76 @@ other scenes are.
 
 ## Decisions, and where they landed
 
-Answered 2026-12-14, on the way to shipping AirPlay; 1 is still open.
+Answered 2026-12-14, on the way to shipping AirPlay. Two are still open, and one of them has a
+deadline it didn't have when this was a plan.
 
-1. **Chromecast: A (don't), B (provision material you extracted yourself, kept in `household/`), or
-   C (wait)?** A is the recommendation; the code will be built so B is a config change later.
-   Nothing in this repo can ship the material, and nothing in this repo should describe how to
-   extract it.
+1. **Chromecast: don't, provision material extracted yourself, or wait?** **Landed as don't.** Built so
+   that provisioning is a config change plus a file in `household/`, and nothing in this repo hints at
+   where such a file would come from.
 2. **Does a 16:9 cast turn the whole glass landscape** (native panel, full width, in-picture text
-   correct — the quality win) **or does the glass stay portrait forever** (simpler, always a mirror,
-   always bars)? §Rotation assumes it turns, since that's already what covers do.
-3. **Live mirroring covers the swarm (a TV for the duration) — is that acceptable**, or is keeping
-   the mirror alive while mirrored (Phase 2e, ~350 ms of latency, month-scale risk) the version you'd
-   actually want to live with?
-4. **Quiet hours and dark-screen policy** per the table: which of these should a paired sender be
-   allowed to do at 3 a.m.?
-5. **`hold = "paired"` by default**, with PIN-on-the-glass pairing — right for a bedroom mirror?
-   (`anyone` for the living-room one, if it stays on the same LAN?)
-   **Landed as A.** Built so that B is a config change plus a file in `household/`, and nothing in
-   this repo hints at where such a file comes from.
-2. **Landed as portrait.** The panel is turned for a cast exactly as it is turned for mpv today; the
-   native-landscape re-mode stays unexplored until someone wants the film bad enough to watch the
+   correct — the quality win) **or does the glass stay portrait** (simpler, always a mirror, always
+   bars)? **Landed as portrait.** The panel is turned for a cast exactly as it is turned for mpv today;
+   the native-landscape re-mode stays unexplored until someone wants the film bad enough to watch the
    panel blank and come back twice a session.
-3. **Landed as a cover.** The sender's picture lies over the swarm for the duration, like a show. The
-   mirror-while-mirrored idea (Phase 2e) is still the nicer thing to live with and still a research
-   project.
-4. **Landed as: a cast does not wake the glass through quiet hours** (`[notify] quiet_hours` refuses a
-   cast outright, `[cast] wake_screen` covers the ordinary dark screen), and an untouched session ends
-   after `[cast] max_minutes`. A household that wants casting at night says so in its own config.
-5. **Landed as `paired`**: code on the glass, once per device, `cast, action forget` to undo. It is the
-   default in the shipped config, and `anyone` is one line in `household/glassd.toml`.
-6. **This repo has no licence file** (only `vendor/bootstrap-icons/LICENSE`). The GPL neighbours
-   are all one process boundary away, so it doesn't matter today — but if this is going public, it
-   wants one, and "no licence" means nobody may use it at all, agents included. Still open, still the
-   owner's call.
+3. **Live mirroring covers the swarm — a TV for the duration. Acceptable?** **Landed as yes.** The
+   sender's picture lies over the swarm like a show does. The mirror-while-mirrored idea (Phase 2e) is
+   still the nicer thing to live with and still a research project.
+4. **What may a paired sender do at 3 a.m.?** **Landed as: nothing that makes noise or light.**
+   `[cast] quiet_hours` refuses a cast outright during quiet hours, `[cast] wake_screen` covers the
+   ordinary dark screen, and an untouched session ends after `[cast] max_minutes`. A household that
+   wants casting at night says so in its own config — and should think about the fact that the volume
+   belongs to the phone.
+5. **Pairing by default — right for a bedroom mirror?** **Landed as yes**: code on the glass, once per
+   device, `cast, action forget` to undo. `anyone` is one line in `household/glassd.toml` for a
+   living-room mirror on a LAN the household trusts.
+6. **Where the fork lives, and under what licence.** Still open, and it now has a deadline: the moment
+   the listener is installed, this mirror advertises a receiver built around UxPlay 1.71.1 to every
+   phone on the LAN. Today the debt is small and specific (*Licence, and what we owe today*) — this repo
+   has no licence file at all, which means nobody may use it, agents included, and the README should say
+   out loud that the receiver is Debian's `uxplay`. It grows the moment we fork or patch — which is what
+   a scaling fix (Phase 2d) would mean — and then the ordinary Apache-2.0 package attaches: notices,
+   changed-file marks, the "based on UxPlay" identification, and a Corresponding Source with a recipe a
+   non-developer could follow. Own repo, fork of UxPlay, or upstream PR is the owner's call; what isn't
+   optional is doing any of it before this is someone else's family's mirror rather than Patrick's.
+7. **Phase 3 (Chromecast) — build it?** Open, and blocked on 1: a receiver without device-auth
+   material is a device that fails in someone's hand. The DLNA/UPnP `MediaRenderer` in Phase 3 is the
+   part that needs no material and no permission, which is why it's the Android answer instead.
+
+## Licence, and what we owe today
+
+Worth stating plainly, because the honest answer is "less than this document's first draft thought, and
+the reason is the child process".
+
+**Nothing of UxPlay's source is in this repo.** `src/cast.rs` is glassd's own code — a supervisor, a log
+parser, a state fold — and the receiver itself is the `uxplay` executable Debian installs on the Pi
+(`[cast.airplay] command = "uxplay"`, `apt install uxplay`, one process talking to another over stdout
+and a socket). That is a deliberate decision, not an oversight — *Architecture* keeps uxplay a child
+process the household installs — and it keeps this section short: the repo carries no Apache-2.0 code
+today and owes no notices for it, and anyone who wants to know where the receiver came from has to read
+four words in our config.
+
+What would change that is a fork or a patched build (Phase 2d's scaling patch being the likely reason
+anyone gets there). Then the obligations are the ordinary Apache-2.0 ones and no heavier: keep `LICENSE`
+and any `NOTICE`, keep the copyright headers in the files kept, mark the files changed, say "based on
+UxPlay, changed in these files" wherever it's distributed, and be able to hand someone the Corresponding
+Source of anything their mirror runs — the commit, the flags it was built with, and a recipe a
+non-developer could follow.
+
+**The copyleft neighbours stay one process boundary away, which is the whole trick.** GStreamer's
+libraries are LGPL and its good plugins are GPL — including the `pulsesink` this config ships with.
+Installed as Debian packages and run either as libraries in a separate process or, for the plugins, as
+PipeWire itself, they create no obligation on `glassd` at all. Link them in-process and the argument
+starts: static linking is a defensible answer for LGPL *libraries* and no answer whatsoever for GPL
+*plugins*, and a GPL plugin inside `glassd` would make `glassd`'s source a derivative work of it. That
+is a rule worth keeping even though UxPlay itself is Apache-2.0 and would happily allow the linking:
+the plugins, not the receiver, are what would bite.
+
+`rtaudio`, inside UxPlay's audio code, is MIT — a notice to keep if it is ever vendored, not a risk.
+
+**What is actually owed now** is smaller and is still unpaid: this repo has no licence file (only
+`vendor/bootstrap-icons/LICENSE`). "No licence" means nobody may use it at all, agents included, so it
+needs one before any of this is published, and the README should say out loud that the mirror takes a
+cast by running Debian's `uxplay`, so the next person knows where the receiver comes from.
 
 ## Sources
 

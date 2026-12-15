@@ -88,7 +88,7 @@ pub fn init(cfg: &config::Web, video: &config::Video, hub: Hub) {
     // and straighten the panel back unconditionally: a glassd that went with a window up may have
     // taken chromium with it, leaving the turn claimed by nothing at all
     let after = video.mpv_after.clone();
-    tokio::spawn(async move { crate::video::run_shell(&after).await });
+    tokio::spawn(async move { crate::video::restore_panel(&after).await });
     let (turn_before, turn_after) = (video.mpv_before.clone(), video.mpv_after.clone());
     if WEB.set(Web {
         cfg: cfg.clone(),

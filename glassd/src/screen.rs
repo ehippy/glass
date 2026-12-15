@@ -4,10 +4,18 @@
 
 use std::time::Duration;
 
+use tokio::sync::Notify;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::config::Screen;
 use crate::hub::{Frame, Hub};
+
+static LIT: Notify = Notify::const_new();
+
+/// Something may have just powered the panel up behind our back; if she's off, it goes down again.
+pub fn lit() {
+    LIT.notify_one();
+}
 
 pub async fn run(cfg: Screen, hub: Hub) {
     if cfg.off_command.trim().is_empty() {
@@ -34,7 +42,15 @@ pub async fn run(cfg: Screen, hub: Hub) {
                 }
             }
         } else {
-            rx.recv().await
+            tokio::select! {
+                f = rx.recv() => f,
+                _ = LIT.notified() => {
+                    if powered_down {
+                        shell(&cfg.off_command).await;
+                    }
+                    continue;
+                }
+            }
         };
         let text = match frame {
             Ok(Frame::Text(t)) => t,
@@ -67,5 +83,45 @@ async fn shell(command: &str) {
         Ok(s) if s.success() => {}
         Ok(s) => tracing::warn!("screen: `{command}` exited with {s}"),
         Err(e) => tracing::warn!("screen: can't run `{command}`: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_panel_lit_behind_her_back_goes_dark_again_only_while_shes_off() {
+        let file = std::env::temp_dir().join(format!("glass-screen-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let cfg = Screen {
+            off_command: format!("echo off >> {}", file.display()),
+            on_command: format!("echo on >> {}", file.display()),
+            off_delay_seconds: 0.0,
+            ..Screen::default()
+        };
+        let said = async |want: &str| {
+            for _ in 0..200 {
+                if std::fs::read_to_string(&file).unwrap_or_default() == want {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            // and nothing more comes after it
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(std::fs::read_to_string(&file).unwrap_or_default(), want);
+        };
+        let hub = Hub::new();
+        hub.state("off");
+        let task = tokio::spawn(run(cfg, hub.clone()));
+        said("off\n").await;
+        lit();
+        said("off\noff\n").await;
+        hub.state("ambient");
+        said("off\noff\non\n").await;
+        lit();
+        said("off\noff\non\n").await;
+        task.abort();
+        let _ = std::fs::remove_file(file);
     }
 }

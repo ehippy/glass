@@ -12,6 +12,7 @@ when it changes something he can notice or ask about.
 
 ## 2026-12-15
 
+- The screen stays dark while she's off: restarting the mirror, or ending a cast or a video, no longer leaves it glowing black
 - Casting from a phone lets you in now: a mistyped code can be tried again, where before one typo locked the phone out
 - The mirror remembers a phone once it has paired, so it only asks for the code the first time, and "forget Ana's phone" really does forget it
 - The glass comes back by itself when you stop mirroring, and playing music from a phone no longer turns the screen sideways

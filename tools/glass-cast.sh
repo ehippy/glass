@@ -34,7 +34,7 @@ case $mode in
       }
       echo "on $host:"
       if command -v uxplay >/dev/null 2>&1; then
-        say "listener" "$(uxplay -V 2>&1 | head -1)"
+        say "listener" "$(uxplay -v 2>&1 | head -1)"
       else
         say "listener" "NOT INSTALLED (tools/glass-cast.sh --install)"
         bad=$((bad + 1))
@@ -59,10 +59,12 @@ case $mode in
       else
         say "config" "off ([cast] enabled = true in household/glassd.toml, then deploy)"
       fi
-      if ss -ltn 2>/dev/null | grep -q ':7000 '; then
+      # 7001 is the one a sender connects to first; 7000 only opens once a picture is coming.
+      if ss -ltn 2>/dev/null | grep -q ':7001 '; then
         say "listening now" "yes - senders can connect"
       else
-        say "listening now" "no (glassd looks for the listener when it starts: restart it)"
+        say "listening now" "NO (glassd looks for the listener when it starts: restart it)"
+        bad=$((bad + 1))
       fi
       # And in glassd's own words, from the line it writes when it goes looking for the listener:
       # whatever came after "cast:", with the timestamp and level left behind.
@@ -83,7 +85,7 @@ REMOTE
       if command -v uxplay >/dev/null 2>&1; then
         echo 'The listener is already installed.'
       else
-        sudo apt-get update && sudo apt-get install -y uxplay && uxplay -V 2>&1 | head -1
+        sudo apt-get update && sudo apt-get install -y uxplay && uxplay -v 2>&1 | head -1
       fi
       # A firewall only gets touched if there is one.
       if command -v ufw >/dev/null 2>&1; then

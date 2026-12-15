@@ -29,7 +29,7 @@ Built, on this branch, as `cast.rs` plus a `cast` plugin:
 - **One rotation** (`[display] turn`), which is what makes a cast right side up: the page is turned by
   CSS, a cover that draws into the panel gets it turned the other way, and both commands are derived
   from that one number instead of being written twice in two senses (see *Rotation* below).
-- A pairing code on the glass per device, once, through UxPlay's own `-pin -reg` register;
+- A pairing code on the glass per device, once, through UxPlay's `-pin -reg` and a register glassd writes for it;
   `access = "anyone"` for a household that wants the LAN let in without asking.
 - She knows: `cast` (status, stop, pair, forget), the `casting` field of `get_screen` — reported by
   glassd, because the page cannot see a window that isn't its own — quiet hours and dark-screen
@@ -598,17 +598,33 @@ actually picked the mirror up none of this was knowable:
 - *The wording in the spec and the tests was the wording of a different release.* 1.71 never prints
   the `usingScreen=` / `isMedia=` line; it says `raop_handler_record`, then
   `raop_rtp_mirror starting mirroring`, then `Mirroring initialized successfully`, and it puts the
-  sender's *name* where the older line had an address. The parser tests now walk a captured session,
-  names and addresses replaced, rather than lines copied from someone else's debug log.
+  sender's *name* where the older line had an address. *(Corrected 2026-12-15: 1.71.1 does print the
+  `usingScreen=` line, and most of the others only with `-d`. See below.)*
 - *A pairing code that can't be read is the whole feature.* With `access = "paired"`, a missed code
   isn't a cosmetic miss: the mirror is unreachable, and "try again" is all anyone can do. That's why
   the note goes up on the glass and `cast, action pair` can bring it back on demand. It was also the
   first thing the household hit: at 23:35 the daemon wrote *`cast: showing the pairing code 1134`*, the
   note went into the inbox, and the panel was powered down, so what they saw was a mirror that ignored
   them. A note on a dark glass is not a way in — hence waking the glass for the code.
-- *Unverified and still open:* `-reg` never wrote a register file on this Pi, so `cast, action forget`
-  currently has nothing to forget. The register is what makes forgetful the only way to un-invite a
-  neighbour, so this is a real hole, not a loose end — see §Who may cast.
+
+**Why no phone had got in yet** (2026-12-15), found by reading UxPlay 1.71.1's source and then running
+Debian's package in a container with a scripted sender that pairs, mirrors and plays music:
+
+- *A code UxPlay picks for itself works once.* It clears it on the first try, right or wrong, and
+  checks later ones against `0000`. One typo and the right code is refused too, which is what 23:35
+  looked like. glassd now picks the code and passes it as `-pin <code>`, which lasts until the
+  listener starts again: after a device has paired, or after five wrong codes.
+- *UxPlay never writes its register.* `access_client_session_data` sets a local variable instead of
+  the caller's, so `-reg` only ever reads. glassd writes the line (`<key>,<device id>,<name>`) when
+  the listener's log shows a code accepted, and only if the key came from the same address. The
+  listener reads the register as it starts, so it's started again once that device is done, and after
+  a `forget`.
+- *The end of a session was a line that's never printed.* `Open connections: 0`, `raop_handler_record`
+  and `pair-pin-setup success` need `-d`, which also prints every frame and the session keys. A
+  session now ends when the last socket closes, or when the listener says it's re-launching.
+- *`isMedia=1` means music, not a film.* It would have turned the panel for a song. Without `-hls`,
+  UxPlay turns away a video handed over as a link (YouTube's AirPlay button); mirroring the phone works.
+- *Still to be seen:* a real iPhone on the real panel, its sound, and the Phase 0 numbers.
 
 **On the mirror, `tools/cast-check.sh`** (the checks that need hardware, run by hand, printing one
 line per expectation): `avahi-browse` sees `_airplay._tcp` and `_raop._tcp` (and

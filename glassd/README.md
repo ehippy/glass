@@ -390,7 +390,8 @@ rerunning before rewriting the prompt.
 ## Casting to the glass (AirPlay)
 
 With `[cast] enabled = true` the mirror advertises itself as an AirPlay receiver, and a phone on the
-LAN can put its screen, a handed-over video, or its music on the glass. glassd runs the listener
+LAN can put its screen or its music on the glass (a video handed over as a link, like YouTube's own
+AirPlay button, is turned away: mirror the phone instead). glassd runs the listener
 (`uxplay` — a package, not a deploy: `tools/glass-cast.sh --install`) the way it runs mpv: started at
 boot, supervised, hung up on by restarting it. Its log is all the control AirPlay gives a receiver —
 who is connecting, whether it sent a picture or only sound, whether it is waiting for a code, when it
@@ -406,11 +407,11 @@ picture, or the glass going to sleep takes the glass back from the sender.
 
 | key | |
 |---|---|
-| `access` | `paired` (default): the first cast from a device puts a four-digit code on the glass to type, once ever — then `cast, action forget` to un-invite it. `anyone`: everyone on this LAN, no code |
+| `access` | `paired` (default): the first cast from a device puts a four-digit code on the glass to type, once ever (a typo can be retried; five get a new code) — then `cast, action forget` to un-invite it. `anyone`: everyone on this LAN, no code |
 | `wake_screen` | a cast may wake a dark glass — and so may a pairing code, which is otherwise a number on a dark panel. It found that the hard way: a household was shown a code at 23:35 on a powered-down panel and concluded the feature was broken |
 | `quiet_hours` | whether a cast is allowed while `[notify] quiet_hours` run — **allowed by default**, because whoever switched casting on owns the night, and refusing by default turned the feature off at exactly the hours it gets asked for. `false` refuses a cast outright rather than playing it quietly, since the stream's level is the sender's to control and "quietly" isn't something a receiver can promise |
 | `max_minutes` | end a session nobody has touched, so a phone left mirroring doesn't own the glass indefinitely |
-| `paired_file` | the listener's own register (0600 — it holds other devices' public keys), which is what shuts a stranger out; glassd never copies it and never repeats a key |
+| `paired_file` | the listener's own register (0600 — it holds other devices' public keys), which is what shuts a stranger out; glassd adds to it, since UxPlay 1.71.1 doesn't, and never repeats a key |
 | `log_file` | every line the listener printed, for the day a phone says no and nothing else says why |
 
 She can say who is casting, end a session, read the code aloud, and forget a device (`cast`; the same

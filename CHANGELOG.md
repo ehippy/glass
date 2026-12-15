@@ -10,6 +10,13 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-15
+
+- Casting from a phone lets you in now: a mistyped code can be tried again, where before one typo locked the phone out
+- The mirror remembers a phone once it has paired, so it only asks for the code the first time, and "forget Ana's phone" really does forget it
+- The glass comes back by itself when you stop mirroring, and playing music from a phone no longer turns the screen sideways
+- A mirrored phone is drawn at the full height of the glass, so it's much sharper
+
 ## 2026-12-14
 
 - The mirror can take a cast: say "stop casting" and whoever is mirroring their phone gets the glass back, say "who's casting" to hear who, say "what's the pairing code" to have the glass read it out, and say "forget Ana's phone" to un-pair a device

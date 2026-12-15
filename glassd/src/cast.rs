@@ -685,40 +685,52 @@ impl Cast {
     /// What the page draws, and what `get_screen` carries: a cast covers the resting glass, so the
     /// widgets under it are covered rather than gone missing.
     fn report(&self) {
-        let live = self.live.lock().unwrap();
-        let session = live.session.as_ref().map(|s| {
+        // Built inside the lock and sent after it is dropped. `hub.send` runs the plugin hooks
+        // synchronously, and this plugin's own hook asks `crate::cast::active()`, which takes this
+        // lock: held across that call it is a self-deadlock on a non-reentrant mutex, and the first
+        // pairing code ever shown found it — every worker parked, the page silent, HTTP timing out,
+        // while the wake word still answered from its own thread and the mirror looked merely sulky.
+        let msg = {
+            let live = self.live.lock().unwrap();
             json!({
-                "sender": s.sender,
-                "kind": match s.kind { Kind::Screen => "screen", Kind::Media => "media", Kind::Audio => "audio" },
-                "picture": s.kind.picture(),
-                "seconds": s.since.elapsed().as_secs(),
-                "turned": live.claim.is_some(),
+                "t": "cast",
+                "on": live.session.is_some(),
+                "pairing": live.pairing.clone(),
+                "cast": live.session.as_ref().map(|s| {
+                    json!({
+                        "sender": s.sender,
+                        "kind": match s.kind { Kind::Screen => "screen", Kind::Media => "media", Kind::Audio => "audio" },
+                        "picture": s.kind.picture(),
+                        "seconds": s.since.elapsed().as_secs(),
+                        "turned": live.claim.is_some(),
+                    })
+                }),
             })
-        });
-        self.hub.send(json!({
-            "t": "cast",
-            "on": session.is_some(),
-            "pairing": live.pairing.clone(),
-            "cast": session,
-        }));
+        };
+        self.hub.send(msg);
     }
 
     fn status(&self) -> Value {
-        let live = self.live.lock().unwrap();
+        // Taken apart and released before anything else runs, for the same reason as `report`, and
+        // because the register below is a file on an SD card that no other code should wait behind.
+        let (session, pairing, turned) = {
+            let live = self.live.lock().unwrap();
+            (live.session.clone(), live.pairing.clone(), live.claim.is_some())
+        };
         json!({
-            "on": live.session.is_some(),
+            "on": session.is_some(),
             "listening": true,
             "name": self.cfg.name,
             "access": match self.cfg.access { CastAccess::Paired => "paired", CastAccess::Anyone => "anyone" },
-            "session": live.session.as_ref().map(|s| json!({
+            "session": session.as_ref().map(|s| json!({
                 "sender": s.sender,
                 "device_id": s.device_id,
                 "kind": match s.kind { Kind::Screen => "screen", Kind::Media => "media", Kind::Audio => "audio" },
                 "picture": s.kind.picture(),
                 "seconds": s.since.elapsed().as_secs(),
-                "turned": live.claim.is_some(),
+                "turned": turned,
             })),
-            "pairing": live.pairing.clone(),
+            "pairing": pairing,
             "devices": devices(&self.cfg.paired_file),
             "panel_turn": self.before,
         })
@@ -762,12 +774,17 @@ pub async fn act(args: &Value) -> String {
             cast.stop_session().await;
             "the cast is off the glass".into()
         }
-        "pair" => match cast.live.lock().unwrap().pairing.clone() {
-            // A code only exists while a device is asking, so this can't invent one: the phone has
-            // to choose the mirror before there's anything to read out.
-            Some(pin) => format!("the code on the glass is {pin}"),
-            None => "nothing is asking to pair; choose this mirror on the phone first, then ask me again".into(),
-        },
+        "pair" => {
+            // Bound before the match: a guard in a match scrutinee lives for the whole match, and a
+            // match that grows an arm which awaits would then hold the lock across it.
+            let pin = cast.live.lock().unwrap().pairing.clone();
+            match pin {
+                // A code only exists while a device is asking, so this can't invent one: the phone has
+                // to choose the mirror before there's anything to read out.
+                Some(pin) => format!("the code on the glass is {pin}"),
+                None => "nothing is asking to pair; choose this mirror on the phone first, then ask me again".into(),
+            }
+        }
         "forget" => match forget(cast, args["device"].as_str().unwrap_or("")) {
             Ok(n) if n > 0 => {
                 format!("forgot {n} device{}: they'll need the code again", if n == 1 { "" } else { "s" })

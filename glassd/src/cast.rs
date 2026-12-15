@@ -282,6 +282,16 @@ impl Live {
         Some(key.map(|(_, key)| Device { key, id: caller.device_id.clone(), name: name.into() }))
     }
 
+    /// Takes the session off the glass, if there was one. The listener keeps its window up with the
+    /// last frame in it after a picture, over the page, and has no command to close it: only a
+    /// listener that's started again lets go of the glass.
+    fn ended(&mut self) -> bool {
+        let Some(s) = self.session.take() else { return false };
+        tracing::info!("cast: {:?} is off the glass", s.sender);
+        self.renew |= s.kind.picture();
+        true
+    }
+
     /// Whether the listener should be started afresh now: there's a reason to, and nobody on the line.
     fn due(&mut self) -> bool {
         let due = self.renew && self.session.is_none() && self.open.is_empty();
@@ -347,8 +357,7 @@ fn apply(live: &mut Live, e: Event) -> Action {
                 return Action::Nothing;
             }
             live.pending = None;
-            if let Some(s) = live.session.take() {
-                tracing::info!("cast: {:?} is off the glass", s.sender);
+            if live.ended() {
                 return Action::Closed;
             }
             // It typed the code and left without saying its name, meaning to come back.
@@ -417,13 +426,10 @@ fn apply(live: &mut Live, e: Event) -> Action {
         Event::Closed => {
             live.open.clear();
             live.pending = None;
-            match live.session.take() {
-                Some(s) => {
-                    tracing::info!("cast: {:?} is off the glass", s.sender);
-                    Action::Closed
-                }
+            match live.ended() {
+                true => Action::Closed,
                 // A stranger's connection that never became anything: nothing to take back.
-                None => Action::Nothing,
+                false => Action::Nothing,
             }
         }
     }
@@ -1439,7 +1445,26 @@ mod tests {
             &format!("Accepted IPv4 client on socket 9\nRemote: 10.0.0.9\n{ASKS}\nraop_rtp_mirror starting mirroring"),
         );
         assert_eq!(hear(&mut live, "Re-launching RAOP server...\nRemoving connection for socket 9"), [Action::Closed]);
-        assert!(live.session.is_none() && live.open.is_empty() && !live.due());
+        assert!(live.session.is_none() && live.open.is_empty() && live.due());
+    }
+
+    /// The second time a phone mirrors there's no pairing to start the listener again for, and its
+    /// last frame stayed on the glass for hours.
+    #[test]
+    fn a_picture_never_outlives_its_session() {
+        let connects = format!("Accepted IPv6 client on socket 26\nRemote: fd7f::92ff\n{ASKS}");
+        let mut live = Live::default();
+        hear(&mut live, &format!("{connects}\nraop_rtp_mirror starting mirroring"));
+        assert!(!live.due(), "not while it's on the glass");
+        let leaves = "raop_rtp_mirror->running is no longer true\nConnection closed for socket 26\nConnection closed for socket 26";
+        assert_eq!(hear(&mut live, leaves), [Action::Closed]);
+        assert!(live.due(), "the window only goes with the listener");
+
+        // Music has no window to leave behind.
+        let mut live = Live::default();
+        hear(&mut live, &format!("{connects}\nraop_rtp starting audio"));
+        assert_eq!(hear(&mut live, leaves), [Action::Closed]);
+        assert!(!live.due());
     }
 
     /// Some other device's key must not get in on a code somebody else typed.

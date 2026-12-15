@@ -613,7 +613,8 @@ Debian's package in a container with a scripted sender that pairs, mirrors and p
 - *A code UxPlay picks for itself works once.* It clears it on the first try, right or wrong, and
   checks later ones against `0000`. One typo and the right code is refused too, which is what 23:35
   looked like. glassd now picks the code and passes it as `-pin <code>`, which lasts until the
-  listener starts again: after a device has paired, or after five wrong codes.
+  listener starts again: after a device has paired, after five wrong codes, or after a
+  picture, whose last frame it would otherwise leave on the glass.
 - *UxPlay never writes its register.* `access_client_session_data` sets a local variable instead of
   the caller's, so `-reg` only ever reads. glassd writes the line (`<key>,<device id>,<name>`) when
   the listener's log shows a code accepted, and only if the key came from the same address. The

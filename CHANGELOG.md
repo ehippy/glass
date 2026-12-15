@@ -12,6 +12,7 @@ when it changes something he can notice or ask about.
 
 ## 2026-12-15
 
+- A phone's last picture no longer stays stuck on the glass after you stop mirroring
 - The code for casting from a phone fills the whole glass in big numbers, whatever widgets are showing, and the glass goes dark again by itself when the casting is over
 - The screen stays dark while she's off: restarting the mirror, or ending a cast or a video, no longer leaves it glowing black
 - Casting from a phone lets you in now: a mistyped code can be tried again, where before one typo locked the phone out

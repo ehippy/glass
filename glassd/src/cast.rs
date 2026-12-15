@@ -48,8 +48,6 @@ static UNLISTENING: OnceLock<String> = OnceLock::new();
 pub enum Kind {
     /// A screen, live: a phone or Mac mirrored. The reason the panel is turned.
     Screen,
-    /// A video the sender handed over (YouTube via AirPlay, say): a window too, but buffered.
-    Media,
     /// Sound only — the mirror keeps showing the mirror, which for a mirror is the right answer.
     Audio,
 }
@@ -62,7 +60,6 @@ impl Kind {
     fn said(self) -> &'static str {
         match self {
             Kind::Screen => "screen",
-            Kind::Media => "video",
             Kind::Audio => "sound",
         }
     }
@@ -74,7 +71,11 @@ impl Kind {
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
     /// A device is asking to connect: the name it called itself, its model, and its device id.
-    Attempt { sender: String, model: String, device_id: String },
+    Attempt {
+        sender: String,
+        model: String,
+        device_id: String,
+    },
     /// A device is waiting for the code shown on the glass.
     Pin(String),
     /// A device is remembered now. Empty when the listener's wording gives no name to go with it.
@@ -85,6 +86,18 @@ enum Event {
     Audio,
     /// Nothing is open any more: the sender left, or was hung up on.
     Closed,
+    /// A connection opened, on this socket; `From` is the address it came from, on the next lines.
+    Opened(u32),
+    From(String),
+    /// A connection went away: the listener says which socket, except when it was the one to hang up.
+    Shut(Option<u32>),
+    /// The device that just connected isn't in the register; this is its public key.
+    Stranger(String),
+    /// One of the three messages of typing a code; the first is followed by the device's own id.
+    PinStep,
+    PinDevice(String),
+    /// The code was wrong, or the exchange broke.
+    PinFailed,
 }
 
 /// One line in, one event out. Pure, because this is the parser a sender can surprise.
@@ -123,18 +136,48 @@ fn event(line: &str) -> Option<Event> {
             .unwrap_or("");
         return Some(Event::Paired(shown(name.trim(), 40)));
     }
-    // Where the picture starts. UxPlay 1.71 does not put a session's kind on one flagged line the
-    // way older builds did; it says it in separate sentences, and these are the ones caught coming
-    // off a real mirror session:
-    //
-    //   raop_handler_record                    the sender started streaming, of some kind
-    //   raop_rtp_mirror starting mirroring     a picture is on its way
-    //   Mirroring initialized successfully     and here it is
-    //
-    // So a session opens as sound and moves up to a picture when the mirroring line arrives, which
-    // is the one direction the fold already allows (see `apply`). A film handed over as a URL rather
-    // than mirrored is the kind this release gives no sentence for: until one shows up in a real log
-    // it reads as sound, which costs a panel turn and nothing else.
+    // Connections, and the typing of a code. These are what the listener says at its ordinary log
+    // level; `Open connections`, `raop_handler_record` and `pair-pin-setup success` below are only
+    // printed with `-d`, which also prints every frame and the session keys, so glassd doesn't ask
+    // for it and nothing may depend on them.
+    if let Some((_, socket)) = line.split_once(" client on socket ")
+        && line.contains("Accepted ")
+    {
+        return socket.trim().parse().ok().map(Event::Opened);
+    }
+    if let Some(address) = line.strip_prefix("Remote: ") {
+        return Some(Event::From(shown(address, 64)));
+    }
+    if let Some((_, socket)) =
+        line.split_once("Connection closed for socket ").or_else(|| line.split_once("Removing connection for socket "))
+    {
+        return socket.trim().parse().ok().map(|s| Event::Shut(Some(s)));
+    }
+    if line.contains("Disconnecting on software request") {
+        return Some(Event::Shut(None));
+    }
+    // It starts itself over after every mirrored picture, and after a sender that went silent.
+    if line.contains("Re-launching RAOP server") {
+        return Some(Event::Closed);
+    }
+    if let Some((_, key)) = line.split_once("pairing registration not found: PK=") {
+        return Some(Event::Stranger(shown(key, 64)));
+    }
+    if line.contains("client requested pair-setup-pin") {
+        return Some(Event::PinStep);
+    }
+    if let Some((_, id)) = line.split_once("pair-setup-pin:  device_id = ") {
+        return Some(Event::PinDevice(shown(id, 40)));
+    }
+    if line.contains("Client Authentication Failure")
+        || line.contains("pair-pin-setup (step 3): client authentication failed")
+        || line.contains("failed to create user")
+        || line.contains("did not receive expected plist")
+    {
+        return Some(Event::PinFailed);
+    }
+    // Where the picture starts. A session can open as sound and move up to a picture when the
+    // mirroring line arrives, which is the one direction the fold allows (see `apply`).
     if line.contains("Mirroring initialized successfully") || line.contains("raop_rtp_mirror starting mirroring") {
         return Some(Event::Stream(Kind::Screen));
     }
@@ -144,19 +187,10 @@ fn event(line: &str) -> Option<Event> {
     if line.contains("raop_handler_record") || line.contains("raop_rtp starting audio") {
         return Some(Event::Audio);
     }
-    // Older wording, still matched because the next Debian may ship a listener that speaks it: the
-    // one place any UxPlay has put a session's kind on a single line.
+    // Said as a sound stream opens. `usingScreen` is the sound of a mirrored screen; `isMedia` is only
+    // how a phone marks music, and must not turn the panel: there is no picture behind it.
     if let Some(flags) = line.split("usingScreen=").nth(1) {
-        let bit = |s: &str| s.chars().next().filter(|c| *c == '0' || *c == '1').map(|c| c == '1');
-        let screen = bit(flags);
-        let media = line.split("isMedia=").nth(1).and_then(bit);
-        return Some(Event::Stream(match (screen, media) {
-            (Some(true), _) => Kind::Screen,
-            (Some(false), Some(true)) => Kind::Media,
-            (Some(false), _) => Kind::Audio,
-            (None, Some(true)) => Kind::Media,
-            (None, _) => Kind::Audio,
-        }));
+        return Some(Event::Stream(if flags.starts_with('1') { Kind::Screen } else { Kind::Audio }));
     }
     if line.contains("start audio connection") || line.contains("start audio stream") {
         return Some(Event::Audio);
@@ -199,27 +233,148 @@ enum Action {
     Session(Kind),
     /// The device is remembered now: the code comes off the glass.
     Paired,
+    /// The same, and it's glassd that has to remember it (see `remember`).
+    Remember(Device),
     /// A device is waiting for a code: put it on the glass.
     Pairing(String),
     /// Whatever was on the glass is gone.
     Closed,
 }
 
+/// A device that has typed the code: a line of the listener's register.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Device {
+    key: String,
+    id: String,
+    name: String,
+}
+
+/// The connection being answered. The listener takes one sender at a time and logs its requests in
+/// order, so what's said between a connection opening and closing is about that one.
+#[derive(Default)]
+struct Caller {
+    from: String,
+    /// Who it says it is, and how many of the three messages of typing a code have gone by unrefused.
+    device_id: String,
+    steps: u8,
+    /// Another connection was open at the same time, so a line could be about either.
+    mixed: bool,
+}
+
+impl Live {
+    /// The device that just typed the code correctly, once: the listener logs each refusal, and only
+    /// gets a third message from a device whose code it accepted. Its key was logged when it was
+    /// turned away for being a stranger, on the connection before, and counts only if that one came
+    /// from the same address: a key belonging to anybody else must never get onto the register.
+    fn admitted(&mut self, name: &str) -> Option<Option<Device>> {
+        if self.caller.steps < 3 || self.caller.device_id.is_empty() {
+            return None;
+        }
+        self.caller.steps = 0;
+        self.pairing = None;
+        // The listener only reads its register as it starts, and its code has now been used.
+        self.renew = true;
+        let caller = &self.caller;
+        let key = self
+            .stranger
+            .take()
+            .filter(|(from, key)| !caller.mixed && !from.is_empty() && *from == caller.from && key.len() == KEY_LENGTH);
+        Some(key.map(|(_, key)| Device { key, id: caller.device_id.clone(), name: name.into() }))
+    }
+
+    /// Whether the listener should be started afresh now: there's a reason to, and nobody on the line.
+    fn due(&mut self) -> bool {
+        let due = self.renew && self.session.is_none() && self.open.is_empty();
+        self.renew &= !due;
+        due
+    }
+
+    /// The code a device is waiting to be told, while it's still likely to be waiting.
+    fn code(&self) -> Option<String> {
+        self.pairing.as_ref().filter(|(_, at)| at.elapsed().as_secs() < CODE_SECONDS).map(|(pin, _)| pin.clone())
+    }
+}
+
+/// How long a code stays on the glass.
+const CODE_SECONDS: u64 = 180;
+/// Wrong codes before the listener gets a new one.
+const MAX_WRONG_CODES: u32 = 5;
+/// An ed25519 public key in base64, which is how the register has it. UxPlay cuts a line at exactly
+/// this length to read one back.
+const KEY_LENGTH: usize = 44;
+
 /// Fold one event into what glassd currently believes, and say what to do about it.
 fn apply(live: &mut Live, e: Event) -> Action {
     match e {
+        Event::Opened(socket) => {
+            live.caller = Caller { mixed: !live.open.is_empty(), ..Caller::default() };
+            live.open.retain(|s| *s != socket);
+            live.open.push(socket);
+            Action::Nothing
+        }
+        Event::From(address) => {
+            live.caller.from = address;
+            Action::Nothing
+        }
+        Event::Stranger(key) => {
+            live.stranger = (!live.caller.mixed).then(|| (live.caller.from.clone(), key));
+            Action::Nothing
+        }
+        Event::PinStep => {
+            live.caller.steps = live.caller.steps.saturating_add(1);
+            Action::Nothing
+        }
+        Event::PinDevice(id) => {
+            // Only the first message carries an id, so this is where the count starts again.
+            live.caller.device_id = id;
+            live.caller.steps = 1;
+            Action::Nothing
+        }
+        Event::PinFailed => {
+            live.caller.steps = 0;
+            live.wrong += 1;
+            tracing::info!("cast: a device got the code wrong ({} so far)", live.wrong);
+            live.renew |= live.wrong >= MAX_WRONG_CODES;
+            Action::Nothing
+        }
+        // The code stays up: a phone hangs up while its owner is typing, and calls back with it.
+        Event::Shut(socket) => {
+            match socket {
+                Some(socket) => live.open.retain(|s| *s != socket),
+                None => drop(live.open.pop()),
+            }
+            if !live.open.is_empty() {
+                return Action::Nothing;
+            }
+            live.pending = None;
+            if let Some(s) = live.session.take() {
+                tracing::info!("cast: {:?} is off the glass", s.sender);
+                return Action::Closed;
+            }
+            // It typed the code and left without saying its name, meaning to come back.
+            match live.admitted("a device") {
+                Some(Some(device)) => Action::Remember(device),
+                Some(None) => Action::Paired,
+                None => Action::Nothing,
+            }
+        }
         // Not a session yet: it may never put anything up. Kept only for its name, which the stream
         // that follows has no way to give us.
         Event::Attempt { sender, model, device_id } => {
             // Worth an info line of its own: "my phone can see the mirror but nothing happens" is
             // this line or it isn't, and the answer decides where to look next.
             tracing::info!("cast: {sender:?} ({model}) wants the glass (device id {device_id:?})");
+            let admitted = live.admitted(&sender);
             live.pending =
                 Some((Session { sender, device_id, kind: Kind::Audio, since: Instant::now() }, Instant::now()));
-            Action::Nothing
+            match admitted {
+                Some(Some(device)) => Action::Remember(device),
+                Some(None) => Action::Paired,
+                None => Action::Nothing,
+            }
         }
         Event::Pin(pin) => {
-            live.pairing = Some(pin.clone());
+            live.pairing = Some((pin.clone(), Instant::now()));
             Action::Pairing(pin)
         }
         Event::Paired(name) => {
@@ -260,7 +415,7 @@ fn apply(live: &mut Live, e: Event) -> Action {
             Action::Session(s.kind)
         }
         Event::Closed => {
-            live.pairing = None;
+            live.open.clear();
             live.pending = None;
             match live.session.take() {
                 Some(s) => {
@@ -297,8 +452,17 @@ struct Live {
     /// keeping for the session that may follow; the ask itself must not count as a session, or a
     /// device that changed its mind would hold the panel turned and the glass awake for nothing.
     pending: Option<(Session, Instant)>,
-    /// A device is waiting for the code, which is the only reason it's on the glass.
-    pairing: Option<String>,
+    /// A device is waiting for the code, which is the only reason it's on the glass; and since when.
+    pairing: Option<(String, Instant)>,
+    /// The sockets the listener has open, oldest first: a session is over when the last one shuts.
+    open: Vec<u32>,
+    caller: Caller,
+    /// The last device turned away for not being on the register: its address and its public key.
+    stranger: Option<(String, String)>,
+    /// Wrong codes typed since the listener started.
+    wrong: u32,
+    /// Start the listener again as soon as nobody is using it.
+    renew: bool,
     /// The panel is turned for a sender's picture: the id of that claim, to hand back or hand on.
     claim: Option<u64>,
 }
@@ -422,7 +586,17 @@ impl Cast {
     /// same thing).
     async fn run(&'static self, hangup: &mut mpsc::UnboundedReceiver<()>) -> anyhow::Result<()> {
         let a = &self.cfg.airplay;
-        let args = self.args();
+        // A request to hang up is about the listener that was running when it was made.
+        while hangup.try_recv().is_ok() {}
+        {
+            let mut live = self.live.lock().unwrap();
+            *live = Live { claim: live.claim.take(), ..Live::default() };
+        }
+        if self.cfg.access == CastAccess::Paired {
+            private_file(&self.cfg.paired_file);
+        }
+        private_file(&self.cfg.key_file);
+        let args = self.args(new_code());
         // Its log is the only window a receiver has, and a C program block-buffers stdout the moment
         // it is a pipe: left alone, the pairing code and every session line sit in a 4 KB buffer
         // while a phone waits at a password box and the glass looks dead. stdbuf asks libc to flush
@@ -462,12 +636,12 @@ impl Cast {
         let errs = child.stderr.take().map(|s| tokio::spawn(self.read(s)));
         let watchdog = tokio::spawn(self.watchdog());
         let died = tokio::select! {
-            status = child.wait() => status.map_err(|e| anyhow::anyhow!("waiting for {}: {e}", a.command))?,
+            status = child.wait() => Some(status),
             Some(()) = hangup.recv() => {
-                tracing::info!("cast: hanging up on the sender");
+                tracing::info!("cast: starting the listener again");
                 let _ = child.start_kill();
                 let _ = child.wait().await;
-                return Ok(()); // the kill is ours, not a fault
+                None // the kill is ours, not a fault
             }
         };
         for reader in [out, errs].into_iter().flatten() {
@@ -476,7 +650,11 @@ impl Cast {
         watchdog.abort();
         // Whatever it held the panel for went with it.
         self.give_panel_back().await;
-        Err(anyhow::anyhow!("the AirPlay server exited ({died})"))
+        match died {
+            None => Ok(()),
+            Some(Ok(status)) => Err(anyhow::anyhow!("the AirPlay server exited ({status})")),
+            Some(Err(e)) => Err(anyhow::anyhow!("waiting for {}: {e}", a.command)),
+        }
     }
 
     /// One stream of the listener's output: line by line, in the log, and to `said`.
@@ -518,11 +696,13 @@ impl Cast {
     }
 
     /// The command line: all glassd can ever say to UxPlay, since it can't say anything later.
-    fn args(&self) -> Vec<String> {
+    fn args(&self, code: u16) -> Vec<String> {
         let a = &self.cfg.airplay;
         let mut out = vec![
             "-n".to_string(),
             self.cfg.name.clone(),
+            // That name as it is, without "@hostname" after it.
+            "-nh".to_string(),
             "-p".to_string(),
             a.ports.to_string(),
             "-s".to_string(),
@@ -549,9 +729,15 @@ impl Cast {
             out.extend(["-r".to_string(), r.to_string()]);
         }
         if self.cfg.access == CastAccess::Paired {
-            // A code shown on the glass, once per device ever: its register is what shuts a
-            // stranger out, and glassd keeps no copy of what's in it.
-            out.extend(["-pin".to_string(), "-reg".to_string(), self.cfg.paired_file.display().to_string()]);
+            // A code shown on the glass, once per device ever: its register is what shuts a stranger
+            // out. The code is ours because one UxPlay picks for itself is gone after a single try:
+            // it checks every later one against 0000, so a typo locked a phone out for good.
+            out.extend([
+                "-pin".to_string(),
+                code.to_string(),
+                "-reg".to_string(),
+                self.cfg.paired_file.display().to_string(),
+            ]);
         }
         out.extend(a.extra_args.iter().cloned());
         out
@@ -575,8 +761,20 @@ impl Cast {
                 self.notes.dismiss_from(Some("cast"), "cast:pairing");
                 self.report();
             }
+            Action::Remember(device) => {
+                match remember(&self.cfg.paired_file, &device) {
+                    Ok(()) => tracing::info!("cast: {:?} paired; it won't be asked again", device.name),
+                    Err(e) => tracing::warn!("cast: {:?} paired, but can't be remembered: {e}", device.name),
+                }
+                self.notes.dismiss_from(Some("cast"), "cast:pairing");
+                self.report();
+            }
             Action::Pairing(pin) => self.pairing(&pin).await,
             Action::Closed => self.end_session().await,
+        }
+        let due = self.live.lock().unwrap().due();
+        if due {
+            self.hang_up();
         }
     }
 
@@ -585,7 +783,8 @@ impl Cast {
     async fn on_screen(&'static self, kind: Kind) {
         let (sender, turned) = {
             let live = self.live.lock().unwrap();
-            let s = live.session.as_ref().unwrap();
+            // The two streams of its log are read side by side, so it can have ended meanwhile.
+            let Some(s) = live.session.as_ref() else { return };
             (s.sender.clone(), live.claim.is_some())
         };
         // Quiet hours are the household's, not the sender's, and this is decided before anything is
@@ -656,7 +855,7 @@ impl Cast {
             &format!("Enter {pin} to cast"),
             "On the phone: the AirPlay list, this mirror, and the code. Once per device, ever.",
             "cast:pairing",
-            180,
+            CODE_SECONDS,
         );
         self.report();
     }
@@ -719,11 +918,11 @@ impl Cast {
             json!({
                 "t": "cast",
                 "on": live.session.is_some(),
-                "pairing": live.pairing.clone(),
+                "pairing": live.code(),
                 "cast": live.session.as_ref().map(|s| {
                     json!({
                         "sender": s.sender,
-                        "kind": match s.kind { Kind::Screen => "screen", Kind::Media => "media", Kind::Audio => "audio" },
+                        "kind": match s.kind { Kind::Screen => "screen", Kind::Audio => "audio" },
                         "picture": s.kind.picture(),
                         "seconds": s.since.elapsed().as_secs(),
                         "turned": live.claim.is_some(),
@@ -739,7 +938,7 @@ impl Cast {
         // because the register below is a file on an SD card that no other code should wait behind.
         let (session, pairing, turned) = {
             let live = self.live.lock().unwrap();
-            (live.session.clone(), live.pairing.clone(), live.claim.is_some())
+            (live.session.clone(), live.code(), live.claim.is_some())
         };
         json!({
             "on": session.is_some(),
@@ -749,7 +948,7 @@ impl Cast {
             "session": session.as_ref().map(|s| json!({
                 "sender": s.sender,
                 "device_id": s.device_id,
-                "kind": match s.kind { Kind::Screen => "screen", Kind::Media => "media", Kind::Audio => "audio" },
+                "kind": match s.kind { Kind::Screen => "screen", Kind::Audio => "audio" },
                 "picture": s.kind.picture(),
                 "seconds": s.since.elapsed().as_secs(),
                 "turned": turned,
@@ -761,25 +960,67 @@ impl Cast {
     }
 }
 
-/// The devices that have typed the code, out of the listener's own register: one per line, as
-/// `<public key>,<when paired>,<device id>,<name>`. The file is 0600 because a key is in it, and
-/// the key is never repeated here: a device is a name and a date, as far as anything else is
-/// concerned.
+/// A four-digit code for the listener to ask for. Never one that starts with a zero, which it would
+/// be handed as a shorter number.
+fn new_code() -> u16 {
+    use std::io::Read;
+    let mut bytes = [0u8; 4];
+    if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).is_err() {
+        bytes = crate::clock::now_ms().to_le_bytes()[..4].try_into().unwrap();
+    }
+    1000 + (u32::from_le_bytes(bytes) % 9000) as u16
+}
+
+/// Makes a file only this user can read, if it's there. The listener creates its private key readable
+/// by everyone, so this is asked of it every time the listener starts.
+fn private_file(file: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600));
+}
+
+/// Puts a device on the listener's register, as `<public key>,<device id>,<name>`. UxPlay 1.71.1 is
+/// meant to do this and never does (it decides on a variable it doesn't set), so without this every
+/// cast from every device asks for a code.
+fn remember(file: &std::path::Path, device: &Device) -> std::io::Result<()> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    if std::fs::read_to_string(file).is_ok_and(|text| text.lines().any(|l| l.starts_with(&device.key))) {
+        return Ok(());
+    }
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(file)?;
+    writeln!(f, "{},{},{}", device.key, device.id, device.name)
+}
+
+/// A line of the register as its device's id and name. The name is last because it may have commas.
+fn registered(line: &str) -> Option<(&str, &str)> {
+    let mut f = line.splitn(3, ',');
+    let (_key, id, name) = (f.next()?, f.next()?, f.next()?);
+    (!name.trim().is_empty()).then_some((id, name))
+}
+
+/// The devices that have typed the code, out of the listener's register. The keys in it are never
+/// repeated here: a device is a name and an id, as far as anything else is concerned.
 fn devices(file: &std::path::Path) -> Vec<Value> {
     let Ok(text) = std::fs::read_to_string(file) else { return Vec::new() };
     text.lines()
-        .filter_map(|line| {
-            let mut f = line.split(',');
-            let (key, when, id, name) = (f.next()?, f.next()?, f.next()?, f.next()?);
-            // A line with nothing but a key is a device that never finished pairing: no name to
-            // say, and nothing to forget by. `key` is read only to be left out of the answer.
-            let _ = key;
-            if name.trim().is_empty() {
-                return None;
-            }
-            Some(json!({"name": shown(name, 40), "device_id": shown(id, 40), "since": when.trim()}))
-        })
+        .filter_map(registered)
+        .map(|(id, name)| json!({"name": shown(name, 40), "device_id": shown(id, 40)}))
         .collect()
+}
+
+/// The register without the devices of this name (or any, for "all"), and how many that was.
+fn without(text: &str, which: &str) -> (String, usize) {
+    let want = which.trim().to_lowercase();
+    let mut gone = 0;
+    let mut keep = String::new();
+    for line in text.lines() {
+        if want == "all" || registered(line).is_some_and(|(_, name)| name.to_lowercase().contains(&want)) {
+            gone += 1;
+        } else {
+            keep.push_str(line);
+            keep.push('\n');
+        }
+    }
+    (keep, gone)
 }
 
 /// `{"action":"status"|"stop"|"pair"|"forget"}`: the voice tool and `/api/cast` both come here.
@@ -801,7 +1042,7 @@ pub async fn act(args: &Value) -> String {
         "pair" => {
             // Bound before the match: a guard in a match scrutinee lives for the whole match, and a
             // match that grows an arm which awaits would then hold the lock across it.
-            let pin = cast.live.lock().unwrap().pairing.clone();
+            let pin = cast.live.lock().unwrap().code();
             match pin {
                 // A code only exists while a device is asking, so this can't invent one: the phone has
                 // to choose the mirror before there's anything to read out.
@@ -820,32 +1061,19 @@ pub async fn act(args: &Value) -> String {
     }
 }
 
-/// Forgets paired devices by the name they gave, or all of them, by rewriting the listener's own
-/// register. The next listener to start reads the shorter list.
+/// Forgets paired devices by the name they gave, or all of them, by rewriting the listener's
+/// register. The listener only reads that as it starts, so it's started again: until then a
+/// forgotten device could still walk in.
 fn forget(cast: &Cast, which: &str) -> anyhow::Result<usize> {
-    let want = which.trim().to_lowercase();
-    if want.is_empty() {
+    if which.trim().is_empty() {
         anyhow::bail!("say which device to forget, or \"all\"");
     }
     let text = std::fs::read_to_string(&cast.cfg.paired_file).unwrap_or_default();
-    let mut gone = 0;
-    let keep: Vec<&str> = text
-        .lines()
-        .filter(|line| {
-            let name = line.split(',').nth(3).unwrap_or("").to_lowercase();
-            let drop = want == "all" || (!name.is_empty() && name.contains(&want));
-            gone += usize::from(drop);
-            !drop
-        })
-        .collect();
+    let (keep, gone) = without(&text, which);
     if gone > 0 {
-        let mut text = keep.join("\n");
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        // 0600, like the register was made: it holds other people's public keys.
-        std::fs::write(&cast.cfg.paired_file, text)?;
-        let _ = std::fs::set_permissions(&cast.cfg.paired_file, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+        std::fs::write(&cast.cfg.paired_file, keep)?;
+        private_file(&cast.cfg.paired_file);
+        cast.hang_up();
     }
     Ok(gone)
 }
@@ -986,10 +1214,12 @@ mod tests {
         assert_eq!(event("Destroying connection"), Some(Event::Closed));
         assert_eq!(event("Open connections: 0"), Some(Event::Closed));
         assert_eq!(event("Open connections: 1"), None, "a second connection is not a session ending");
-        // The kind on one flagged line: how older builds said it, and how a future one may. Kept as
-        // well as the sentences above because a Debian upgrade could bring either back.
         assert_eq!(event("ct=1 spf=1 usingScreen=1 isMedia=0  audioFormat=0x200"), Some(Event::Stream(Kind::Screen)));
-        assert_eq!(event("ct=2 spf=1 usingScreen=0 isMedia=1  audioFormat=0x200"), Some(Event::Stream(Kind::Media)));
+        assert_eq!(
+            event("ct=2 spf=352 usingScreen=0 isMedia=1  audioFormat=0x40000"),
+            Some(Event::Stream(Kind::Audio)),
+            "a phone playing music: no picture, so nothing to turn the panel for"
+        );
         assert_eq!(event("ct=3 spf=1 usingScreen=0 isMedia=0  audioFormat=0x100"), Some(Event::Stream(Kind::Audio)));
         // And the chatter around them, which must read as nothing: per-frame timing lines come by the
         // thousand, and mistaking one for a session would take the glass on its own.
@@ -1004,7 +1234,7 @@ mod tests {
 
     #[test]
     fn a_picture_needs_the_panel_and_sound_does_not() {
-        assert!(Kind::Screen.picture() && Kind::Media.picture());
+        assert!(Kind::Screen.picture());
         assert!(!Kind::Audio.picture(), "sound alone must leave the panel flat: the page turns itself");
     }
 
@@ -1024,27 +1254,40 @@ mod tests {
     }
 
     #[test]
-    fn a_device_is_a_name_and_a_date_and_never_its_key() {
+    fn a_device_is_a_name_and_never_its_key() {
         let file = std::env::temp_dir().join(format!("glass-paired-{}.txt", std::process::id()));
         // A line with nothing but a key is a device half-registered; it is not a name to say.
         std::fs::write(&file, "c29tZXB1YmxpY2tleXZhbHVldmFsdWUxMjM0NTY3ODk=\n").unwrap();
         assert_eq!(devices(&file), Vec::<Value>::new());
-        std::fs::write(
-            &file,
-            "c29tZXB1YmxpY2tleXZhbHVldmFsdWUxMjM0NTY3ODk=,2026-12-14 16:04:11,11:22:33:44:55:66,Patrick's iPhone\n\
-             aG90d29wa2V5dmFsdWU=,2026-12-01 08:30:00,aa:bb:cc:dd:ee:ff,Wren's iPad\n",
-        )
-        .unwrap();
+        std::fs::remove_file(&file).unwrap();
+        // UxPlay's own format: key, device id, name, and the name may have commas in it.
+        let ana = Device {
+            key: "c29tZXB1YmxpY2tleXZhbHVldmFsdWUxMjM0NTY3ODk=".into(),
+            id: "11:22:33:44:55:66".into(),
+            name: "Ana's iPhone, the red one".into(),
+        };
+        let wren = Device {
+            key: "aG90d29wa2V5dmFsdWV2YWx1ZTEyMzQ1Njc4OTAxMjM=".into(),
+            id: "aa:bb:cc:dd:ee:ff".into(),
+            name: "Wren's iPad".into(),
+        };
+        for device in [&ana, &wren, &ana] {
+            remember(&file, device).unwrap();
+        }
         let listed = devices(&file);
-        assert_eq!(listed.len(), 2);
-        assert_eq!(listed[0]["name"], "Patrick's iPhone");
+        assert_eq!(listed.len(), 2, "once each, however often it pairs");
+        assert_eq!(listed[0]["name"], "Ana's iPhone, the red one");
         assert_eq!(listed[1]["device_id"], "aa:bb:cc:dd:ee:ff");
-        assert!(!serde_json::to_string(&listed).unwrap().contains("c29tZQ"), "the key must not travel");
+        assert!(!serde_json::to_string(&listed).unwrap().contains("c29tZ"), "the key must not travel");
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
         // Forgetting is by name, and only touches what was asked for.
         let text = std::fs::read_to_string(&file).unwrap();
-        let keep: Vec<&str> = text.lines().filter(|l| !l.to_lowercase().contains("wren")).collect();
-        assert_eq!(keep.len(), 1);
-        assert!(keep[0].contains("Patrick"));
+        let (keep, gone) = without(&text, "wren");
+        assert_eq!(gone, 1);
+        assert!(keep.contains("Ana") && !keep.contains("Wren"));
+        assert_eq!(without(&text, "Juan").1, 0);
+        assert_eq!(without(&text, "all"), (String::new(), 2));
         let _ = std::fs::remove_file(file);
     }
 
@@ -1089,40 +1332,139 @@ mod tests {
         apply(live, event(line).expect("a line this module knows"))
     }
 
-    /// A real session, line for line, in the order the listener printed it: pairing on the glass,
-    /// a session that starts as sound because the listener hasn't said otherwise yet, the panel taken
-    /// when the picture arrives, the picture surviving the sound line of its own, and the glass handed
-    /// back when the sender leaves.
+    const ANA: &str = "zHpj5czMf2Nc2fBNm0T8uMAWOHhyWF8zcFCk377M5vk=";
+
+    /// Feeds it lines as the listener prints them, chatter included, and gives back what came of them.
+    fn hear(live: &mut Live, lines: &str) -> Vec<Action> {
+        lines.lines().filter_map(event).map(|e| apply(live, e)).filter(|a| *a != Action::Nothing).collect()
+    }
+
+    /// Picking the mirror on a phone it doesn't know, at UxPlay 1.71.1's ordinary log level.
+    fn picks_the_mirror(live: &mut Live, address: &str, key: &str) -> Vec<Action> {
+        hear(
+            live,
+            &format!(
+                "Accepted IPv6 client on socket 27\nLocal : fd7f::c4dd\nRemote: {address}\n\
+                 *** ERROR: returning client's pairing registration not found: PK={key}\n\
+                 client sent PAIR-PIN-START request\n\
+                 *** CLIENT MUST NOW ENTER PIN = \"4321\" AS AIRPLAY PASSWORD\n\
+                 Connection closed for socket 27\nConnection closed for socket 27"
+            ),
+        )
+    }
+
+    fn types_the_code(live: &mut Live, address: &str, right: bool) -> Vec<Action> {
+        let rest = match right {
+            true => "client requested pair-setup-pin, datalen = 116",
+            false => {
+                "*** ERROR: Client Authentication Failure (client proof not validated)\n\
+                 Connection closed for socket 27\nConnection closed for socket 27"
+            }
+        };
+        hear(
+            live,
+            &format!(
+                "Accepted IPv6 client on socket 27\nLocal : fd7f::c4dd\nRemote: {address}\n\
+                 client requested pair-setup-pin, datalen = 86\nrequest header: Content-Length: 86\n\
+                 pair-setup-pin:  device_id = 02:79:0C:64:75:F5\n\
+                 client requested pair-setup-pin, datalen = 347\nrequest header: Content-Length: 347\n{rest}"
+            ),
+        )
+    }
+
+    const ASKS: &str = "connection request from Ana’s iPhone (iPhone19,4) with deviceID = 02:79:0C:64:75:F5";
+
+    fn ana() -> Device {
+        Device { key: ANA.into(), id: "02:79:0C:64:75:F5".into(), name: "Ana’s iPhone".into() }
+    }
+
+    /// A whole session in the order the listener prints it, with nothing in it that needs `-d`: the
+    /// code, a typo, the code again, the panel taken for the picture, and the glass handed back.
     #[test]
     fn a_mirror_session_goes_from_hello_to_the_panel_and_back() {
         let mut live = Live::default();
-        assert_eq!(
-            step(&mut live, "connection request from Ana’s iPhone (iPhone19,4) with deviceID = 02:79:0C:64:75:F5"),
-            Action::Nothing
-        );
-        assert!(live.session.is_none(), "an ask is not yet a session");
-        assert_eq!(
-            step(&mut live, "*** CLIENT MUST NOW ENTER PIN = \"4321\" AS AIRPLAY PASSWORD"),
-            Action::Pairing("4321".into())
-        );
-        assert_eq!(step(&mut live, "pair-pin-setup success"), Action::Paired);
-        assert!(live.pairing.is_none(), "the code comes off the glass the moment it works");
-        assert_eq!(step(&mut live, "raop_handler_record"), Action::Session(Kind::Audio));
-        assert_eq!(
-            live.session.as_ref().unwrap().sender,
-            "Ana’s iPhone",
-            "the name came from the connection request, since the stream says nothing about who"
-        );
-        assert_eq!(step(&mut live, "raop_rtp_mirror starting mirroring"), Action::Session(Kind::Screen));
-        assert_eq!(step(&mut live, "Mirroring initialized successfully"), Action::Session(Kind::Screen));
+        assert_eq!(picks_the_mirror(&mut live, "fd7f::92ff", ANA), [Action::Pairing("4321".into())]);
+        assert_eq!(live.code().as_deref(), Some("4321"), "the phone hangs up while its owner types: the code stays");
+        assert_eq!(types_the_code(&mut live, "fd7f::92ff", false), []);
+        assert!(live.code().is_some() && !live.due(), "a typo is not the end of it");
+        assert_eq!(types_the_code(&mut live, "fd7f::92ff", true), []);
+        assert_eq!(hear(&mut live, ASKS), [Action::Remember(ana())]);
+        assert_eq!(live.code(), None, "the code comes off the glass the moment it works");
 
-        // The mirror's own audio arrives as a line of its own: the picture has to survive it, or the
-        // panel goes flat in the middle of somebody's film.
-        assert_eq!(step(&mut live, "start audio connection, ct=111"), Action::Session(Kind::Screen));
-        assert_eq!(live.session.as_ref().unwrap().kind, Kind::Screen, "sound does not cancel a picture");
+        assert_eq!(hear(&mut live, "raop_rtp_mirror starting mirroring"), [Action::Session(Kind::Screen)]);
+        assert_eq!(live.session.as_ref().unwrap().sender, "Ana’s iPhone");
+        // The mirror's own sound arrives as lines of its own, and the picture has to survive them, or
+        // the panel goes flat in the middle of somebody's film.
+        for a in hear(
+            &mut live,
+            "ct=8 spf=480 usingScreen=1 isMedia=1  audioFormat=0x1000000\nstart audio connection, format AAC-ELD 44100/2\nraop_rtp starting audio",
+        ) {
+            assert_eq!(a, Action::Session(Kind::Screen), "sound does not cancel a picture");
+        }
+        assert!(!live.due(), "nobody is hung up on for having just paired");
 
-        assert_eq!(step(&mut live, "Destroying connection to client fd7f::92ff with 3 connections"), Action::Closed);
-        assert!(live.session.is_none());
+        assert_eq!(
+            hear(&mut live, "Connection closed for socket 27\nConnection closed for socket 27"),
+            [Action::Closed]
+        );
+        assert!(live.due(), "the register is only read by a listener that's starting");
+        assert!(!live.due(), "and once is enough");
+    }
+
+    /// It starts itself over when mirroring stops, sometimes before the connection is gone.
+    #[test]
+    fn the_listener_starting_itself_over_ends_the_session() {
+        let mut live = Live::default();
+        hear(
+            &mut live,
+            &format!("Accepted IPv4 client on socket 9\nRemote: 10.0.0.9\n{ASKS}\nraop_rtp_mirror starting mirroring"),
+        );
+        assert_eq!(hear(&mut live, "Re-launching RAOP server...\nRemoving connection for socket 9"), [Action::Closed]);
+        assert!(live.session.is_none() && live.open.is_empty() && !live.due());
+    }
+
+    /// Some other device's key must not get in on a code somebody else typed.
+    #[test]
+    fn only_the_device_that_typed_the_code_is_remembered() {
+        let mut live = Live::default();
+        picks_the_mirror(&mut live, "fd7f::bad", ANA);
+        types_the_code(&mut live, "fd7f::92ff", true);
+        assert_eq!(hear(&mut live, ASKS), [Action::Paired], "the last key came from somewhere else");
+
+        // Two on the line at once, so a line could be about either.
+        let mut live = Live::default();
+        hear(&mut live, "Accepted IPv6 client on socket 5\nRemote: fd7f::bad");
+        picks_the_mirror(&mut live, "fd7f::92ff", ANA);
+        types_the_code(&mut live, "fd7f::92ff", true);
+        assert_eq!(hear(&mut live, ASKS), [Action::Paired]);
+
+        // Asking without having typed anything.
+        let mut live = Live::default();
+        picks_the_mirror(&mut live, "fd7f::92ff", ANA);
+        types_the_code(&mut live, "fd7f::92ff", false);
+        assert_eq!(hear(&mut live, ASKS), []);
+    }
+
+    #[test]
+    fn a_device_that_pairs_and_hangs_up_is_still_remembered() {
+        let mut live = Live::default();
+        picks_the_mirror(&mut live, "fd7f::92ff", ANA);
+        types_the_code(&mut live, "fd7f::92ff", true);
+        let device = Device { name: "a device".into(), ..ana() };
+        assert_eq!(hear(&mut live, "Connection closed for socket 27"), [Action::Remember(device)]);
+        assert!(live.due());
+    }
+
+    #[test]
+    fn guessing_gets_a_new_code() {
+        let mut live = Live::default();
+        for _ in 1..MAX_WRONG_CODES {
+            types_the_code(&mut live, "fd7f::bad", false);
+            assert!(!live.due());
+        }
+        types_the_code(&mut live, "fd7f::bad", false);
+        assert!(live.due());
+        assert!((0..500).all(|_| (1000..=9999).contains(&new_code())));
     }
 
     /// A device that asks and then thinks better of it leaves the glass alone: no session, so no
@@ -1181,16 +1523,16 @@ mod tests {
     fn a_paired_device_takes_the_code_off_the_glass() {
         let mut live = Live::default();
         apply(&mut live, event("*** CLIENT MUST NOW ENTER PIN = \"3791\" AS AIRPLAY PASSWORD").unwrap());
-        assert_eq!(live.pairing.as_deref(), Some("3791"));
+        assert_eq!(live.code().as_deref(), Some("3791"));
         apply(
             &mut live,
             event("registered new client: Ana's iPhone DeviceID = 11:22:33:44:55:66 PK = c29tZQ").unwrap(),
         );
-        assert_eq!(live.pairing, None);
+        assert_eq!(live.code(), None);
 
         // And the wording this release uses, which names nobody: the code still has to come down.
         apply(&mut live, event("*** CLIENT MUST NOW ENTER PIN = \"3791\" AS AIRPLAY PASSWORD").unwrap());
         apply(&mut live, event("pair-pin-setup success").unwrap());
-        assert_eq!(live.pairing, None);
+        assert_eq!(live.code(), None);
     }
 }

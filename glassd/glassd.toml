@@ -247,7 +247,7 @@ turn = -90             # degrees the page is turned, as the kiosk asks for it; m
 output = "HDMI-A-1"    # the panel's connector; "" never turns the panel, which suits a machine with no mirror on it
 
 [cast]
-# AirPlay: somebody's phone putting its screen, a handed-over video, or its music on this glass.
+# AirPlay: somebody's phone putting its screen or its music on this glass.
 # Off unless asked for: with this off the mirror advertises nothing, so nobody can find it to cast at.
 # Needs the uxplay package; glassd starts it, reads its log and stops it, the way it does mpv. A
 # sender's picture is a window over the page, so glassd — not the page — is the only thing that knows
@@ -268,7 +268,7 @@ log_file = "logs/cast.log"     # every line the listener printed: the only recor
 
 [cast.airplay]
 command = "uxplay"          # the listener: apt install uxplay; glassd starts it and reads its log
-resolution = "1280x720@30"      # what is advertised to senders; the picture is scaled to the panel
+resolution = "1080x1920@30"     # the screen senders are told to draw for: this glass, stood up. A phone fits itself inside it
 fps = 30
 videosink = "waylandsink"       # GStreamer's own; "" lets the sender's defaults decide
 audiosink = "pulsesink"         # PipeWire's. The stream's own level is the phone's volume: there is no fader here

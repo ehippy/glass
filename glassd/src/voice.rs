@@ -33,6 +33,9 @@ fn playing_elsewhere() -> bool {
     crate::video::active() || crate::cast::active()
 }
 
+/// How long a glass lit only for casting stays lit once that's over.
+const AFTER_CAST: Duration = Duration::from_secs(20);
+
 const FRAME: usize = (SPEECH_RATE as usize) * 30 / 1000; // 30 ms
 const PADDING_FRAMES: usize = 10; // ~300 ms of context either side of speech
 // Interrupting her takes sustained, clearly voiced, loud-enough speech on the echo-cancelled
@@ -445,6 +448,8 @@ struct Session {
     last_activity: Instant,
     presence_policy: crate::presence::Policy,
     last_presence: Option<Instant>,
+    /// Since when the glass has been lit for no reason, while she's off.
+    lit_since: Option<Instant>,
     timers: Arc<std::sync::Mutex<Timers>>,
     barge: tokio::sync::watch::Receiver<u64>,
     notes: Notifier,
@@ -543,6 +548,7 @@ pub async fn run(
         last_activity: Instant::now(),
         presence_policy: Default::default(),
         last_presence: None,
+        lit_since: None,
         timers: Default::default(),
         barge,
         notes,
@@ -776,6 +782,20 @@ impl Session {
                 }
                 _ => (),
             }
+        }
+        // Casting lights a sleeping glass without her waking (cast.rs), so nothing else would put it
+        // out again. The wait covers the gap between a code being typed and the picture starting.
+        if self.rest == Mode::Off
+            && !crate::cast::in_use()
+            && self.hub.sticky("state").is_some_and(|s| s["state"] == "ambient")
+        {
+            if self.lit_since.get_or_insert_with(Instant::now).elapsed() > AFTER_CAST {
+                tracing::info!("casting is done; screen off again");
+                self.lit_since = None;
+                self.hub.state("off");
+            }
+        } else {
+            self.lit_since = None;
         }
         self.hub.scenes.walk_up(&self.hub, observed, || {
             self.rest == Mode::Ambient && !self.hub.quiet_hours.active() && !playing_elsewhere()

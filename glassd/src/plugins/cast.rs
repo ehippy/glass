@@ -72,6 +72,8 @@ impl Plugin for Cast {
     ///
     /// A sender's picture isn't a view the page draws, so this deliberately does not claim
     /// `holds_screen` — the page can't dismiss what it can't see, and "close that" is a rule.
+    /// Called synchronously from `hub.send`, which casting itself calls while telling the page what
+    /// is on the glass — so nothing here may take a lock that casting holds (see cast.rs::report).
     fn display_sent(&self, msg: &Value) {
         if !crate::cast::active() {
             return;

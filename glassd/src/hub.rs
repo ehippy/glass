@@ -425,6 +425,10 @@ impl Hub {
         self.sticky.lock().unwrap().iter().find(|(k, _)| **k == kind).and_then(|(_, v)| serde_json::from_str(v).ok())
     }
 
+    /// Send a message to the page. Runs the plugin hooks synchronously, on the caller's task, before
+    /// anything else: a plugin that holds a lock across this call can be asked a question by another
+    /// plugin whose answer wants that same lock. Casting found that as a self-deadlock — its own hook
+    /// asks `cast::active()` — so build what you're going to send, put the lock down, then send.
     pub fn send(&self, msg: Value) {
         let text: Arc<str> = msg.to_string().into();
         // plugins see it first: clearing the screen ends a plugin's slideshow, say

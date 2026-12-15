@@ -255,8 +255,8 @@ output = "HDMI-A-1"    # the panel's connector; "" never turns the panel, which 
 enabled = false
 name = "Glass"                  # what senders see in their picker
 access = "paired"               # "paired": a device types the code the glass shows, once per device, ever. "anyone": everyone on this LAN
-wake_screen = true              # a cast may wake a dark glass (never through quiet hours)
-quiet_hours = false             # false: a cast is refused outright while quiet hours run, because its volume is the sender's to control
+wake_screen = true              # a cast may wake a dark glass — and so may a pairing code, which is otherwise a number on a dark panel
+# quiet_hours = true            # whether a cast is allowed while [notify] quiet_hours run. Allowed by default: whoever switched casting on owns the night. False refuses a cast outright, since a stream's level is the sender's to control and "quietly" isn't something a receiver can promise
 max_minutes = 90                # a session nobody has touched ends by itself; 0 = never
 # There is no volume knob here to turn: AirPlay gives a receiver no way to set a stream's level, so
 # it is the phone's own volume, and she says so rather than pretending.

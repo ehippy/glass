@@ -535,7 +535,7 @@ pub fn init(cfg: &config::Cast, display: &config::Display, hub: Hub, notes: Noti
     // killed mpv does; video::init restores it for its own sake, and this says so for ours.
     if !cast.after.is_empty() && crate::video::standing_cover().is_none() && crate::web::cover().is_none() {
         let after = cast.after.clone();
-        tokio::spawn(async move { crate::video::run_shell(&after).await });
+        tokio::spawn(async move { crate::video::restore_panel(&after).await });
     }
     tokio::spawn(cast.supervise());
 }

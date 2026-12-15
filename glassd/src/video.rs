@@ -59,7 +59,7 @@ pub fn init(cfg: &config::Video, hub: Hub) {
     // a glassd that went while mpv was up left the panel as mpv wanted it
     if !cfg.mpv_after.trim().is_empty() {
         let after = cfg.mpv_after.clone();
-        tokio::spawn(async move { run_shell(&after).await });
+        tokio::spawn(async move { restore_panel(&after).await });
     }
     if VIDEO.set(Video::new(cfg.clone(), hub.clone())).is_ok() {
         tokio::spawn(follow(hub));
@@ -126,7 +126,7 @@ pub async fn release_panel(me: (Cover, u64), other: Option<(Cover, u64)>, after:
     match hand_back(*turn, me, other) {
         HandBack::Restore => {
             *turn = None;
-            run_shell(after).await;
+            restore_panel(after).await;
         }
         HandBack::Pass(next) => *turn = Some(next),
         HandBack::Nothing => {}
@@ -145,7 +145,17 @@ pub fn standing_cover() -> Option<(Cover, u64)> {
     crate::web::cover().map(|id| (Cover::Web, id)).or_else(|| mpv_claim().map(|id| (Cover::Mpv, id)))
 }
 
-pub(crate) async fn run_shell(command: &str) {
+/// Turn the panel back for the page. `wlr-randr` powers an output up whatever it was told to change,
+/// so a glass that was asleep has to be put back to sleep.
+pub(crate) async fn restore_panel(after: &str) {
+    if after.trim().is_empty() {
+        return;
+    }
+    run_shell(after).await;
+    crate::screen::lit();
+}
+
+async fn run_shell(command: &str) {
     if command.trim().is_empty() {
         return;
     }
@@ -193,9 +203,7 @@ pub fn in_page() -> bool {
 /// mpv itself is up (not a video inside the page): it, and only it besides a web window, holds the
 /// panel turned for full screen, so the web window must not hand the panel back while it plays.
 pub fn mpv_up() -> bool {
-    get().is_some_and(|v| {
-        v.state.lock().unwrap().child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
-    })
+    get().is_some_and(|v| v.state.lock().unwrap().child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))))
 }
 
 /// The page's video as a widget: placed and sized like any other.
@@ -2400,7 +2408,7 @@ fn capitalize(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{hand_back, Cover, HandBack};
+    use super::{Cover, HandBack, hand_back};
 
     #[test]
     fn the_panel_turn_passes_to_the_last_cover() {

@@ -71,6 +71,8 @@ pub struct Config {
     pub pulse: Pulse,
     pub button: Button,
     pub screen: Screen,
+    pub display: Display,
+    pub cast: Cast,
     pub volume: Volume,
     pub holiday: Holiday,
     pub network: Network,
@@ -491,6 +493,159 @@ impl Default for Screen {
     }
 }
 
+/// Which way the glass is up — the one place that's written down. The mirror is a portrait picture
+/// on a landscape panel: the page turns itself (`page/turned.html`), and a cover that can't turn
+/// itself — mpv's window, a full-screen web window, a mirrored phone — gets the panel turned
+/// instead, which is the same fact spelled the other way round. Spelling it twice is how a cover
+/// ends up upside down, so `[video] mpv_before`/`mpv_after` are derived from this unless they're
+/// set by hand.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct Display {
+    /// Degrees the page is turned from the panel, as `page/turned.html` takes it: -90 on the mirror.
+    pub turn: i16,
+    /// The panel's connector, for the covers that need it turned (`wlr-randr --output <this>`);
+    /// "" never turns the panel, which is right for a machine with no mirror on it.
+    pub output: String,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self { turn: -90, output: String::new() }
+    }
+}
+
+impl Display {
+    /// How far the panel is turned so a cover drawn straight into it reads the way the turned page
+    /// does: the opposite of the page's own turn, or `normal` when the page isn't turned at all.
+    /// `None` = never turn the panel (no connector named, or a turn that isn't a quarter turn).
+    pub fn panel_transform(&self) -> Option<u16> {
+        if self.output.trim().is_empty() {
+            return None;
+        }
+        match self.turn.rem_euclid(90) {
+            0 => Some((-self.turn.rem_euclid(360)).rem_euclid(360) as u16),
+            _ => {
+                tracing::warn!("display: turn {} is not a quarter turn; covers will be sideways", self.turn);
+                None
+            }
+        }
+    }
+
+    /// The commands `[video] mpv_before`/`mpv_after` fall back to: turn the panel for a cover, and
+    /// hand it back to the page, which turns itself.
+    pub fn cover_commands(&self) -> (String, String) {
+        match self.panel_transform() {
+            None => (String::new(), String::new()),
+            Some(0) => (String::new(), format!("wlr-randr --output {} --transform normal", self.output)),
+            Some(deg) => (
+                format!("wlr-randr --output {} --transform {deg}", self.output),
+                format!("wlr-randr --output {} --transform normal", self.output),
+            ),
+        }
+    }
+}
+
+/// Who may put something on the glass, and what it costs them.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CastAccess {
+    /// Only devices that have typed the code shown on the glass, once each.
+    Paired,
+    /// Anyone on the network the mirror is on. A living room with a family LAN, said out loud.
+    Anyone,
+}
+
+/// Casting to the glass (see ../CAST.md). Off by default: a mirror that doesn't ask for this
+/// advertises nothing, so nobody can find it to cast at.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct Cast {
+    pub enabled: bool,
+    /// What senders see in their picker.
+    pub name: String,
+    pub access: CastAccess,
+    /// A sender may wake a dark glass.
+    pub wake_screen: bool,
+    /// Cast is refused outright during [notify] quiet_hours rather than played quietly: the
+    /// stream's own volume is the sender's, so "quietly" isn't something we can promise.
+    pub quiet_hours: bool,
+    /// End a session nobody has touched. 0 = never.
+    pub max_minutes: u32,
+    /// Where the paired devices live (airplay's own register, which is what refuses a stranger).
+    pub paired_file: PathBuf,
+    /// airplay: a private key kept here, so a device stays paired across restarts.
+    pub key_file: PathBuf,
+    /// airplay's own output, for when a phone says no and nothing else says why.
+    pub log_file: PathBuf,
+    pub airplay: CastAirplay,
+}
+
+impl Default for Cast {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            name: "Glass".into(),
+            access: CastAccess::Paired,
+            wake_screen: true,
+            quiet_hours: false,
+            max_minutes: 180,
+            paired_file: "cast-paired.json".into(),
+            key_file: "cast-airplay.key".into(),
+            log_file: "logs/cast.log".into(),
+            airplay: CastAirplay::default(),
+        }
+    }
+}
+
+/// AirPlay mirroring and audio, by the UxPlay server (GPLv3) as a child process, the way mpv is
+/// a child for video: glassd starts it, owns the panel around it and stops it, and carries none of
+/// its code. UxPlay has no control socket, so what it can be told is what it's told at start.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct CastAirplay {
+    pub enabled: bool,
+    /// The uxplay binary; "" turns this off on a mirror that hasn't got it.
+    pub command: String,
+    /// TCP and UDP ports n, n+1, n+2 (mDNS is UDP 5353 besides).
+    pub ports: u16,
+    /// What to ask the sender for, `wxh[@hz]`. Portrait by default: a cover has the panel turned,
+    /// so the glass is 1080 wide by 1920. A household that wants a landscape glass for a fling
+    /// names a landscape mode here and turns the panel itself (see [display]).
+    pub resolution: String,
+    /// Ceiling on the mirrored framerate, and on what the sender is asked for.
+    pub fps: u32,
+    /// GStreamer pieces, for the machine's sake rather than taste: `waylandsink` under labwc, and
+    /// `pipewiresink`/`pulsesink`/`alsasink` beside glassd on the speaker.
+    pub videosink: String,
+    pub audiosink: String,
+    /// "" leaves the picture the way the sender drew it; `R`/`L` turns it a quarter turn for a
+    /// sender that ignores the portrait mode asked of it.
+    pub rotate: String,
+    /// Seconds of silence after which the sender is considered gone. Its own default leaves the
+    /// last picture frozen on the glass, which is not something to leave behind.
+    pub reset_seconds: u32,
+    /// Extra arguments, verbatim, for anything this list hasn't got.
+    pub extra_args: Vec<String>,
+}
+
+impl Default for CastAirplay {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            command: "uxplay".into(),
+            ports: 7100,
+            resolution: "1080x1920@30".into(),
+            fps: 30,
+            videosink: "waylandsink".into(),
+            audiosink: "pipewiresink".into(),
+            rotate: String::new(),
+            reset_seconds: 15,
+            extra_args: Vec::new(),
+        }
+    }
+}
+
 /// Readouts from the homelab's Prometheus (see readouts.rs).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
@@ -657,6 +812,8 @@ impl Default for Config {
             pulse: Pulse::default(),
             button: Button::default(),
             screen: Screen::default(),
+            display: Display::default(),
+            cast: Cast::default(),
             volume: Volume::default(),
             holiday: Holiday::default(),
             network: Network::default(),
@@ -740,7 +897,8 @@ impl Config {
                 p
             }
         };
-        let mut text = std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+        let mut text =
+            std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
         // Relative paths are relative to the config file, not wherever glassd was started.
         let base = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         // A household's own settings (hosts, models, where it is) live outside this repo, in
@@ -774,6 +932,9 @@ impl Config {
             Some(&mut cfg.web.favorites_file),
             Some(&mut cfg.things.credentials_file),
             Some(&mut cfg.scenes_file),
+            Some(&mut cfg.cast.paired_file),
+            Some(&mut cfg.cast.key_file),
+            Some(&mut cfg.cast.log_file),
             cfg.eats.token_file.as_mut(),
             cfg.hermes.key_file.as_mut(),
             cfg.hermes.instructions_file.as_mut(),
@@ -785,6 +946,14 @@ impl Config {
             if p.is_relative() {
                 *p = base.join(&*p);
             }
+        }
+        // Which way the glass is up is written once, in [display] turn. A cover that can't turn
+        // itself (mpv, a web window, a sender's picture) gets its commands from there unless the
+        // household wrote its own, which is how a machine with no mirror on it turns nothing.
+        if cfg.video.mpv_before.trim().is_empty() && cfg.video.mpv_after.trim().is_empty() {
+            let (before, after) = cfg.display.cover_commands();
+            cfg.video.mpv_before = before;
+            cfg.video.mpv_after = after;
         }
         Ok(cfg)
     }
@@ -857,5 +1026,25 @@ mod tests {
     fn the_shipped_config_has_no_unknown_keys() {
         let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/glassd.toml")).unwrap();
         assert_eq!(Config::parse(&text).unwrap().1, Vec::<String>::new());
+    }
+
+    /// One rotation, written down once. The kiosk opens the page turned -90, so a cover that draws
+    /// into the panel has to have the panel turned the other way — and the shipped config must not
+    /// say the same thing a second time in `[video]`, which is how the two came to disagree
+    /// (../CAST.md, ../AGENTS.md).
+    #[test]
+    fn the_shipped_config_turns_the_panel_to_match_the_page() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/glassd.toml")).unwrap();
+        let cfg = Config::parse(&text).unwrap().0;
+        assert_eq!(cfg.display.turn, -90, "what ~/bin/glass-kiosk asks page/turned.html for");
+        let (before, after) = cfg.display.cover_commands();
+        assert_eq!(before, "wlr-randr --output HDMI-A-1 --transform 90");
+        assert_eq!(after, "wlr-randr --output HDMI-A-1 --transform normal");
+        assert!(
+            cfg.video.mpv_before.is_empty() && cfg.video.mpv_after.is_empty(),
+            "[video] leaves the panel turn to [display]"
+        );
+        assert!(!cfg.cast.enabled, "a mirror that hasn't asked for casting advertises nothing");
+        assert_eq!(cfg.cast.access, CastAccess::Paired, "a stranger's phone needs the code on the glass");
     }
 }

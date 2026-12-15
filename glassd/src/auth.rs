@@ -35,10 +35,12 @@ pub enum Scope {
     Display,
     /// Upload its own pictures for its notes and widgets (/api/pictures).
     Pictures,
+    /// See and stop what other devices are casting at the mirror (/api/cast).
+    Cast,
 }
 
-pub const ALL: [Scope; 7] =
-    [Scope::Notify, Scope::Widgets, Scope::Ask, Scope::Say, Scope::Mode, Scope::Display, Scope::Pictures];
+pub const ALL: [Scope; 8] =
+    [Scope::Notify, Scope::Widgets, Scope::Ask, Scope::Say, Scope::Mode, Scope::Display, Scope::Pictures, Scope::Cast];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Caller {
@@ -204,16 +206,16 @@ pub fn command(tokens_file: &PathBuf, args: &[String]) -> anyhow::Result<()> {
                 .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "usage: glassd token add <name> <scope>... (scopes: notify widgets ask say mode display pictures)"
+                        "usage: glassd token add <name> <scope>... (scopes: notify widgets ask say mode display pictures cast)"
                     )
                 })?;
             let scopes = args[2..]
                 .iter()
                 .map(|s| toml::Value::String(s.to_lowercase()).try_into::<Scope>())
                 .collect::<Result<Vec<_>, _>>()
-                .map_err(|_| anyhow::anyhow!("scopes are: notify widgets ask say mode display pictures"))?;
+                .map_err(|_| anyhow::anyhow!("scopes are: notify widgets ask say mode display pictures cast"))?;
             if scopes.is_empty() {
-                anyhow::bail!("give at least one scope: notify widgets ask say mode display pictures");
+                anyhow::bail!("give at least one scope: notify widgets ask say mode display pictures cast");
             }
             let token = random_token();
             entries.insert(name.to_lowercase(), Entry { token: token.clone(), scopes });

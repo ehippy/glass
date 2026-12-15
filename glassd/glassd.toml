@@ -170,11 +170,10 @@ url_base = ""               # e.g. "sftp://me@nas.local"
 strip_prefix = ""           # taken off the front of a path first (Synology: "/volume*")
 volume = 70
 duck_volume = 20            # while she listens and talks
-# The panel is landscape and the page turns itself (page/turned.html, ~/bin/glass-kiosk). mpv
-# can turn its picture but not its subtitles, and a site in the full-screen web window turns
-# itself for a monitor and never for the glass, so while either covers the screen the panel is turned instead.
-mpv_before = "wlr-randr --output HDMI-A-1 --transform 90"
-mpv_after = "wlr-randr --output HDMI-A-1 --transform normal"
+# The panel turn mpv needs is derived from [display] below; these override it for the rare mirror
+# where a cover is turned some other way.
+# mpv_before = "wlr-randr --output HDMI-A-1 --transform 90"
+# mpv_after = "wlr-randr --output HDMI-A-1 --transform normal"
 
 [prometheus]
 # Quiet readouts from a Prometheus, one PromQL query each, listed in readouts_file and re-read
@@ -236,6 +235,46 @@ show = ["fleet", "playing"]
 # Needs gpiomon (the gpiod package); on a machine without it there's just a warning.
 line = 17
 chip = "gpiochip0"
+
+[display]
+# The glass is a portrait screen wired to a landscape panel. The kiosk opens the page turned
+# (page/turned.html?turn=-90) rather than turning the panel in the compositor, because a turned panel
+# makes labwc redraw the whole swarm on the GPU the page itself draws with. A cover that draws into
+# the panel directly — mpv, a site in the web window, somebody's phone over AirPlay — can't turn its
+# own picture, so the panel is turned under it while one stands and handed back flat when it goes.
+# Both commands come from this one number; every cover uses the same pair (see ../CAST.md).
+turn = -90             # degrees the page is turned, as the kiosk asks for it; must match
+output = "HDMI-A-1"    # the panel's connector; "" never turns the panel, which suits a machine with no mirror on it
+
+[cast]
+# AirPlay: somebody's phone putting its screen, a handed-over video, or its music on this glass.
+# Off unless asked for: with this off the mirror advertises nothing, so nobody can find it to cast at.
+# Needs the uxplay package; glassd starts it, reads its log and stops it, the way it does mpv. A
+# sender's picture is a window over the page, so glassd — not the page — is the only thing that knows
+# the glass is covered, and the panel gets turned for it like any other cover.
+enabled = false
+name = "Glass"                  # what senders see in their picker
+access = "paired"               # "paired": a device types the code the glass shows, once per device, ever. "anyone": everyone on this LAN
+wake_screen = true              # a cast may wake a dark glass (never through quiet hours)
+quiet_hours = false             # false: a cast is refused outright while quiet hours run, because its volume is the sender's to control
+max_minutes = 90                # a session nobody has touched ends by itself; 0 = never
+# There is no volume knob here to turn: AirPlay gives a receiver no way to set a stream's level, so
+# it is the phone's own volume, and she says so rather than pretending.
+paired_file = "cast-paired.txt" # airplay's own register: who may come back. 0600, and it holds their public keys
+key_file = "cast.key"           # this mirror's own key, so a paired device stays paired across a restart
+log_file = "cast.log"           # every line the listener printed: the only record of the day a phone says no and nothing else says why
+# A sender finds the listener over mDNS and then connects to tcp/udp 7000-7002, so those must be
+# reachable from the LAN; nothing else is opened.
+
+[cast.airplay]
+command = "uxplay"          # the listener: apt install uxplay; glassd starts it and reads its log
+resolution = "1280x720@30"      # what is advertised to senders; the picture is scaled to the panel
+fps = 30
+videosink = "waylandsink"       # GStreamer's own; "" lets the sender's defaults decide
+audiosink = "pulsesink"         # PipeWire's. The stream's own level is the phone's volume: there is no fader here
+rotate = ""                     # "R" or "L" if a sender's picture comes in on its side; the glass's own rotation is [display]'s business
+reset_seconds = 10              # how long a sender that walked away leaves its last picture on the glass
+extra_args = []
 
 [screen]
 # Power the screen down while she's off: the page goes black anyway, but an LCD still glows behind

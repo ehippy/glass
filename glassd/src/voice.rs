@@ -23,6 +23,16 @@ use crate::notify::{Note, Notifier};
 use crate::relay;
 use crate::timers::Timers;
 
+/// Something the mirror isn't saying is coming out of its own speaker: a video it's playing
+/// (video.rs), or a sender's cast (cast.rs). Neither is in the echo canceller's reference — that is
+/// what *she* plays — so the room's echo of it reaches the VAD whole. Hence the four rules it
+/// drives: it doesn't count as interrupting her, she needs her name to be asked anything while it
+/// runs, the resting glass isn't hers to switch off for want of talk, and "close that" is not a
+/// shortcut for leaving something you can't see.
+fn playing_elsewhere() -> bool {
+    crate::video::active() || crate::cast::active()
+}
+
 const FRAME: usize = (SPEECH_RATE as usize) * 30 / 1000; // 30 ms
 const PADDING_FRAMES: usize = 10; // ~300 ms of context either side of speech
 // Interrupting her takes sustained, clearly voiced, loud-enough speech on the echo-cancelled
@@ -361,7 +371,7 @@ pub fn spawn_vad(
                     if let Some(kept) = kept_db.filter(|k| *k >= BARGE_KEPT_DB)
                         && n >= BARGE_VOICED * BARGE_FRAMES as f32
                         && loud >= BARGE_RMS
-                        && !crate::video::active()
+                        && !playing_elsewhere()
                     {
                         barged = true;
                         tracing::info!("barge-in ({:.0} dBFS, canceller kept {kept:.0} dB)", 20.0 * loud.log10());
@@ -760,7 +770,7 @@ impl Session {
                     tracing::info!("presence: screen on");
                     self.set_mode(Mode::Ambient);
                 }
-                crate::presence::Action::Sleep if !crate::video::active() => {
+                crate::presence::Action::Sleep if !playing_elsewhere() => {
                     tracing::info!("presence: screen off after vacancy");
                     self.set_mode(Mode::Off);
                 }
@@ -768,7 +778,7 @@ impl Session {
             }
         }
         self.hub.scenes.walk_up(&self.hub, observed, || {
-            self.rest == Mode::Ambient && !self.hub.quiet_hours.active() && !crate::video::active()
+            self.rest == Mode::Ambient && !self.hub.quiet_hours.active() && !playing_elsewhere()
         });
         if self.cfg.screen.presence_wake && observed.is_some() {
             return;
@@ -924,12 +934,13 @@ impl Session {
             self.handle(text, false).await;
             return;
         }
-        // a video's sound reaches the mic: while one plays, only what comes with her name is for her
-        let video = !heard_wake && awake && crate::video::active();
-        if video {
-            tracing::info!("ignored while a video plays (no name): {text}");
+        // a video's or a sender's sound reaches the mic: while either plays, only what comes with her
+        // name is for her
+        let elsewhere = awake && playing_elsewhere();
+        if elsewhere && !heard_wake {
+            tracing::info!("ignored while something else plays (no name): {text}");
         }
-        if text.is_empty() || (!awake && !heard_wake) || (!heard_wake && filler) || video {
+        if text.is_empty() || (!awake && !heard_wake) || (!heard_wake && filler) || (elsewhere && !heard_wake) {
             if !text.is_empty() {
                 tracing::debug!("ignored (no wake word): {text}");
             }
@@ -967,7 +978,7 @@ impl Session {
     fn view_command(&self, text: &str) -> bool {
         let said: Vec<String> = words(text).collect();
         if agent::closes_view(&said) {
-            return self.can_dismiss_view() && !crate::video::active();
+            return self.can_dismiss_view() && !playing_elsewhere();
         }
         let Some(shown) = self.hub.shown_scene() else { return false };
         let mut rules = agent::load_rules(self.cfg.rules_file.as_deref()).rules;

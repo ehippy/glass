@@ -62,6 +62,12 @@ examples = ["Play Cowboy Bebop", "Put on lofi from YouTube", "Pause"]
 more = ["Watch season 2 episode 3 of Firefly", "Next episode", "Turn it up", "Set the volume to 70", "Mute the video", "Talk quieter", "What's the volume?", "Go back 30 seconds", "What's playing?", "Stop the show"]
 
 [[group]]
+name = "Casting"
+plugin = "cast"
+examples = ["Stop casting", "Who's casting?", "What's the pairing code?"]
+more = ["Take the glass back", "Disconnect the phone", "Is anyone mirroring?", "What devices can cast?", "Forget Ana's phone", "Turn off AirPlay"]
+
+[[group]]
 name = "Web pages"
 plugin = "web"
 examples = ["Show the inference dashboard", "Show me the New York Times", "Close the page"]

@@ -12,6 +12,7 @@ mod art;
 mod audio;
 mod auth;
 mod button;
+mod cast;
 mod center;
 mod changelog;
 mod clock;
@@ -198,6 +199,9 @@ async fn main() -> anyhow::Result<()> {
     plugin::registry().start(&plugin::Host { cfg: cfg.clone(), widgets: widgets.clone(), art: art.clone() });
     video::init(&cfg.video, hub.clone());
     video::set_widgets(widgets.clone());
+    // AirPlay: a listener that advertises the mirror as a receiver, and the senders that put a
+    // picture or a song on it (see ../CAST.md). Off unless the household asks for it.
+    cast::init(&cfg.cast, &cfg.display, hub.clone(), notes.clone());
 
     // retire any agent-activity trend left in the widget store by an older release
     widgets.delete("axon", "activity");

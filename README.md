@@ -14,6 +14,10 @@ A smart mirror whose face is a swarm of GPU particles.
 - **`skills/mirror/`**: a skill for other agents: when and how to leave notes on the mirror and
   drive its display. For Claude Code: `ln -s ~/Projects/glass/skills/mirror ~/.claude/skills/mirror`.
 - **`hooks/claude_mirror.py`**: Claude Code hook that puts a note up when a session needs you.
+- **Casting**: with `[cast] enabled` the mirror is an AirPlay receiver — a phone's screen, a handed-over
+  video, or its music, over the glass, with a code on the glass the first time each device asks.
+  [CAST.md](CAST.md) is the design and why Chromecast is a different kind of problem;
+  `tools/glass-cast.sh --install` puts it on a Pi.
 - **`tools/fxshot.mjs`**: drives the page in headless Chrome and saves screenshots
   (`node tools/fxshot.mjs <url> tools/fx-steps.json <outdir>` walks through every effect below).
 

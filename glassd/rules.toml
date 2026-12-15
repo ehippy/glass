@@ -1,3 +1,23 @@
+# ---- a sender's picture: "stop casting" ends somebody else's session, and must not be read as
+# "stop the video" (the mirror's own) or "turn off" (the mirror itself). Both words belong to
+# whoever is holding the glass, so they are checked before either of those.
+[[rule]]
+match = ["stop casting", "stop the cast", "stop that cast", "end the cast", "end casting", "disconnect the phone", "disconnect the ipad", "take the glass back", "get off my glass", "stop mirroring", "stop the mirroring", "stop screen mirroring", "stop airplay", "turn off airplay", "close the cast", "unpair the phone", "forget that device"]
+tool = "cast"
+args = { action = "stop" }
+
+[[rule]]
+match = ["who is casting", "who's casting", "who is casting right now", "is anyone casting", "is anyone mirroring", "am i mirroring anything", "what is on the glass from my phone", "who is on the glass", "am i showing someone's phone", "is a phone connected", "are any devices paired", "what devices can cast", "list the paired devices"]
+tool = "cast"
+args = { action = "status" }
+
+# the code is on the glass and six digits is hard to read across a room
+[[rule]]
+match = ["what is the code", "what's the code", "what is the pairing code", "what's the pairing code", "read the code", "read the code on the glass", "tell me the code", "what do i type", "what do i enter", "what is the pin", "what's the pin"]
+tool = "cast"
+args = { action = "pair" }
+push_after = ["pair", "pairing", "for", "to", "connect"]
+
 # ---- first: "turn off the video" stops the video, not the mirror (goodnight's "turn off" would
 # otherwise take it and put the whole mirror to sleep)
 [[rule]]

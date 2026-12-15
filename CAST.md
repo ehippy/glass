@@ -435,8 +435,8 @@ wake_screen = true              # a cast may wake a dark glass
 quiet_hours = false             # false: quiet hours refuse a cast outright — its volume is the sender's, so "quietly" can't be promised
 max_minutes = 90                # a session nobody has touched ends by itself; 0 = never
 paired_file = "cast-paired.txt" # the listener's own register: who may come back (0600; holds their public keys)
-key_file = "cast.key"           # this mirror's key, so a paired device stays paired across a restart
-log_file = "cast.log"           # every line the listener printed
+key_file = "cast-airplay.key"  # this mirror's key, so a paired device stays paired across a restart
+log_file = "logs/cast.log"     # every line the listener printed
 
 [cast.airplay]
 command = "uxplay"

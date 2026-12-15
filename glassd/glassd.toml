@@ -261,8 +261,8 @@ max_minutes = 90                # a session nobody has touched ends by itself; 0
 # There is no volume knob here to turn: AirPlay gives a receiver no way to set a stream's level, so
 # it is the phone's own volume, and she says so rather than pretending.
 paired_file = "cast-paired.txt" # airplay's own register: who may come back. 0600, and it holds their public keys
-key_file = "cast.key"           # this mirror's own key, so a paired device stays paired across a restart
-log_file = "cast.log"           # every line the listener printed: the only record of the day a phone says no and nothing else says why
+key_file = "cast-airplay.key"  # this mirror's own key, so a paired device stays paired across a restart
+log_file = "logs/cast.log"     # every line the listener printed: the only record of the day a phone says no and nothing else says why
 # A sender finds the listener over mDNS and then connects to tcp/udp 7000-7002, so those must be
 # reachable from the LAN; nothing else is opened.
 

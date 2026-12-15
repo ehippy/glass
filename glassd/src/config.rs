@@ -590,7 +590,7 @@ impl Default for Cast {
             wake_screen: true,
             quiet_hours: false,
             max_minutes: 180,
-            paired_file: "cast-paired.json".into(),
+            paired_file: "cast-paired.txt".into(),
             key_file: "cast-airplay.key".into(),
             log_file: "logs/cast.log".into(),
             airplay: CastAirplay::default(),

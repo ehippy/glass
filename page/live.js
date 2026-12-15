@@ -224,6 +224,7 @@ function handleLive(m){
   else if (m.t === 'sky'){ skyNow = m; if (cur === 'ambient') uploadScene(true); else if (syncWidgets()) uploadTargets(); }
   else if (m.t === 'agenda'){ agendaLive = m.events || []; if (cur === 'widget') renderBig(); if (syncWidgets()) uploadTargets(); }
   else if (m.t === 'pop'){ showPop(m); }
+  else if (m.t === 'cast'){ castCode(m.pairing); }
   else if (m.t === 'web'){ webShow(m); }
   else if (m.t === 'network'){ networkLive = m.issues || []; if (syncWidgets()) uploadTargets(); }
   else if (m.t === 'widgets'){
@@ -299,6 +300,15 @@ function webShow(m){
   requestAnimationFrame(() => web.el.classList.add('show'));
 }
 addEventListener('resize', () => setTimeout(webPlace, 200));   // after the canvas resizes
+
+// ---------- the casting code ----------
+// {"t":"cast","pairing":"4821"|null} from glassd (cast.rs). Without this code a phone can't get in, so it
+// takes the whole glass rather than being a note, which a layout may hide. glassd says when it's over.
+function castCode(code){
+  const el = document.getElementById('castCode');
+  if (code) el.querySelector('.digits').textContent = code;
+  el.hidden = !code;
+}
 
 // ---------- status pops ----------
 // A change glassd wants seen for a moment: {"t":"pop", text, level?: 0-1 (a bar), value?, kind?:

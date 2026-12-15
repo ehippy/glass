@@ -858,6 +858,11 @@ impl Cast {
             CODE_SECONDS,
         );
         self.report();
+        // The page shows the code for as long as it's told there is one.
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(CODE_SECONDS)).await;
+            self.report();
+        });
     }
 
     /// A quiet note from casting itself, replacing the last one of its kind rather than stacking.
@@ -880,7 +885,13 @@ impl Cast {
 
     /// Whatever the sender was doing has stopped: the panel goes back, the page hears about it.
     async fn end_session(&'static self) {
-        self.live.lock().unwrap().session = None;
+        {
+            let mut live = self.live.lock().unwrap();
+            live.session = None;
+            // The listener has gone, or is about to, and its code with it.
+            live.pairing = None;
+        }
+        self.notes.dismiss_from(Some("cast"), "cast:pairing");
         self.give_panel_back().await;
         self.report();
     }
@@ -1118,6 +1129,14 @@ pub fn get() -> Option<&'static Cast> {
 /// interrupts (voice.rs).
 pub fn active() -> bool {
     get().is_some_and(|c| c.live.lock().unwrap().session.is_some())
+}
+
+/// The glass is in use for casting: something's on it, or a code is up for somebody to type.
+pub fn in_use() -> bool {
+    get().is_some_and(|c| {
+        let live = c.live.lock().unwrap();
+        live.session.is_some() || live.code().is_some()
+    })
 }
 
 /// Who is casting, and which devices may: `/api/cast`, and `get_screen` through hub.rs.

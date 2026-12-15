@@ -84,6 +84,7 @@ fn routes(state: AppState, web_root: &std::path::Path) -> Router {
         .route("/api/presence", post(report_presence))
         .route("/api/gesture", post(report_gesture))
         .route("/api/video", post(video))
+        .route("/api/cast", get(cast_get).post(cast_post))
         .route("/api/ask", post(ask))
         .route("/api/notify", post(notify).delete(dismiss))
         .route("/api/vocabulary/{source}", get(vocabulary_get).put(vocabulary_put))
@@ -517,6 +518,19 @@ struct SetMode {
 async fn video(caller: Caller, Json(body): Json<Value>) -> Result<String, Reply> {
     caller.require(Scope::Display)?;
     Ok(crate::video::act(&body).await)
+}
+
+/// `{"action":"status"|"stop"|"pair"|"forget"}`: the same as the voice tool (see cast.rs); the
+/// reply is what she'd say.
+async fn cast_post(caller: Caller, Json(body): Json<Value>) -> Result<String, Reply> {
+    caller.require(Scope::Cast)?;
+    Ok(crate::cast::act(&body).await)
+}
+
+/// Who is casting, and the devices that may: what the glass knows, not what the page guesses.
+async fn cast_get(caller: Caller) -> Result<Json<Value>, Reply> {
+    caller.require(Scope::Cast)?;
+    Ok(Json(crate::cast::status()))
 }
 
 #[derive(Deserialize)]

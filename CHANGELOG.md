@@ -10,6 +10,14 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-14
+
+- The mirror can take a cast: say "stop casting" and whoever is mirroring their phone gets the glass back, say "who's casting" to hear who, say "what's the pairing code" to have the glass read it out, and say "forget Ana's phone" to un-pair a device
+- The first cast from a device puts a four-digit code on the glass to type into the phone, once per device, ever; a stranger on the network gets nothing
+- A phone's screen, a video handed over, or its music covers the glass like a show does, so she knows the glass is covered even though the page can't see it, and the clock and widgets come back the moment the sender leaves
+- A cast is right side up: the panel turn that video and web pages already needed is now written down once, in `[display] turn`, and every cover that needs the panel turned gets the same pair of commands from it
+- Casting is off until a mirror asks for it: `tools/glass-cast.sh --install` puts the listener on the Pi and opens the ports a sender needs, and `[cast] enabled = true` turns it on
+
 ## 2026-12-12
 
 - The glass can rotate through your widgets: say "rotate through the widgets" and every widget takes the whole screen in turn until you close it

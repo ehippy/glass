@@ -560,7 +560,7 @@ pub const CORE_TOOLS: [&str; 35] = [
 /// Where each tool sits in her offer. The model reads the list in order, and the descriptions
 /// lean on each other ("not the Sonos: that's the music tool"), so the order the evals were tuned
 /// against holds whichever plugins are installed; a tool not named here (an MCP server's) goes last.
-const OFFER_ORDER: [&str; 41] = [
+const OFFER_ORDER: [&str; 42] = [
     "get_center",
     "configure_center",
     "show_widget",
@@ -582,6 +582,7 @@ const OFFER_ORDER: [&str; 41] = [
     "web",
     "volume",
     "video",
+    "cast",
     "set_timer",
     "cancel_timer",
     "list_timers",

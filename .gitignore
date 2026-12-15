@@ -46,6 +46,12 @@ demo/*.mp4
 **/widgets.center.json
 **/widgets.center.json.tmp
 
+# Who may cast at this mirror, and this mirror's own AirPlay key: other people's devices' public
+# keys and a private one (cast.rs)
+glassd/cast-paired.txt
+glassd/cast-paired.tmp
+glassd/cast-airplay.key
+
 # What shows were watched, and where mpv left off in each file
 glassd/video-progress.json
 glassd/video-positions/

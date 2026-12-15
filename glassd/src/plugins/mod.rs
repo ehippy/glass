@@ -8,6 +8,7 @@ use std::sync::Arc;
 use crate::config::Config;
 use crate::plugin::Plugin;
 
+mod cast;
 mod dashboards;
 #[cfg(feature = "eats")]
 mod eats;
@@ -28,6 +29,7 @@ pub fn builtin(cfg: &Config, hermes: Option<crate::hermes::Hermes>) -> Vec<Arc<d
     #[allow(unused_mut)] // every feature off pushes nothing
     let mut all: Vec<Arc<dyn Plugin>> = vec![
         Arc::new(video::Video),
+        Arc::new(cast::Cast),
         Arc::new(web::Web),
         Arc::new(volume::Volume),
         Arc::new(pictures::Pictures),

@@ -76,6 +76,8 @@ static MPV_GEN: AtomicU64 = AtomicU64::new(0);
 pub enum Cover {
     Web,
     Mpv,
+    /// A sender's picture, turned for it by cast.rs for as long as the session lasts.
+    Cast,
 }
 
 /// Who holds the panel's turn: the cover that claimed it last, and the id of that claim.
@@ -134,6 +136,13 @@ pub async fn release_panel(me: (Cover, u64), other: Option<(Cover, u64)>, after:
 /// mpv's live claim on the panel, for the web side to hand its turn to.
 pub fn mpv_claim() -> Option<u64> {
     mpv_up().then(|| MPV_GEN.load(Ordering::SeqCst))
+}
+
+/// Whoever else is covering the screen and holds the panel's turn, so a cover coming down can hand
+/// the turn on rather than restore a panel the next cover still needs turned. A cast asks, and gets
+/// the web window in preference to mpv because that one comes and goes on its own.
+pub fn standing_cover() -> Option<(Cover, u64)> {
+    crate::web::cover().map(|id| (Cover::Web, id)).or_else(|| mpv_claim().map(|id| (Cover::Mpv, id)))
 }
 
 pub(crate) async fn run_shell(command: &str) {
@@ -2396,6 +2405,7 @@ mod tests {
     #[test]
     fn the_panel_turn_passes_to_the_last_cover() {
         let (web, mpv) = (Cover::Web, Cover::Mpv);
+        let cast = Cover::Cast;
         // the owner with nothing else over the glass straightens the panel
         assert_eq!(hand_back(Some((web, 1)), (web, 1), None), HandBack::Restore);
         // mpv ends while a page is still up: the turn passes to the window, which restores when it ends
@@ -2404,6 +2414,13 @@ mod tests {
         assert_eq!(hand_back(Some((web, 6)), (web, 1), Some((mpv, 2))), HandBack::Nothing);
         // nothing claimed the panel (a restart cleared it): releasing an old claim touches nothing
         assert_eq!(hand_back(None, (web, 1), None), HandBack::Nothing);
+        // a sender's picture comes down while mpv still has the screen: mpv's turn stands, so the
+        // panel stays turned for it rather than being flattened out from under it
+        assert_eq!(hand_back(Some((cast, 7)), (cast, 7), Some((mpv, 3))), HandBack::Pass((mpv, 3)));
+        // and with nothing else up, the same release straightens the panel back for the page
+        assert_eq!(hand_back(Some((cast, 7)), (cast, 7), None), HandBack::Restore);
+        // a sender that was hung up on after a newer session took the turn leaves it alone
+        assert_eq!(hand_back(Some((cast, 9)), (cast, 7), None), HandBack::Nothing);
     }
 
     #[test]

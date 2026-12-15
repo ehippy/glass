@@ -1000,3 +1000,28 @@ route = "model"
 [[case]]
 say = "Rotate through the widgets top left."
 route = "model"
+
+# ---- casting: somebody else's device on this glass, so its words come before the mirror's own
+# video and before "turn off", which would put the whole mirror to sleep
+[[case]]
+say = "Stop casting"
+route = "rule: stop casting"
+[[case]]
+say = "Albedo, stop mirroring."
+route = "rule: stop casting"
+[[case]]
+say = "Take the glass back"
+route = "rule: stop casting"
+[[case]]
+say = "Who's casting?"
+route = "rule: who is casting"
+[[case]]
+say = "Albedo, what's the pairing code?"
+route = "rule: what is the code"
+[[case]]
+say = "Forget Ana's phone"
+route = "model"
+tools = ["cast"]
+[[case]]
+say = "Albedo, is anyone mirroring right now?"
+route = "rule: who is casting"

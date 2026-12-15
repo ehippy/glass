@@ -64,6 +64,11 @@ behind the glass, panel in portrait. What makes it a mirror rather than a deskto
   transparent cursors in `~/.local/share/icons/glass-blank` (the page hides it too, with `?kiosk=1`).
 - Audio: glassd opens the Jabra speakerphone directly (`input_device`/`output_device`), and
   `~/.config/wireplumber/wireplumber.conf.d/51-glass-jabra.conf` keeps PipeWire off it.
+- Casting (AirPlay) is a package and three open ports, neither of which a deploy touches:
+  `tools/glass-cast.sh --install` does `apt install uxplay` and opens tcp/udp 7000-7002, and
+  `[cast] enabled = true` in `household/glassd.toml` asks for it (`uxplay` advertises the mirror to
+  every phone on the LAN through Avahi, which the desktop already runs). `tools/glass-cast.sh
+  --check` says what a sender needs and whether it's there. See [casting](README.md#casting-to-the-glass-airplay).
 - Screen blanking is off (`raspi-config`). In her off mode glassd powers the panel down itself
   (`[screen]`: `wlopm`, HDMI power saving). That needs `vc4.force_hotplug=1` in
   `/boot/firmware/cmdline.txt`: the panel's board drops its hotplug signal when it sleeps, and
@@ -226,6 +231,8 @@ cargo run -- glassd.toml token remove hermes                   # revoke; restart
 | `say` | `/api/say`: make her say text verbatim |
 | `mode` | `/api/mode` |
 | `display` | `/api/display` scenes and `/api/screen` |
+| `pictures` | `/api/pictures`: upload its own pictures for its notes and widgets |
+| `cast` | `/api/cast`: see who is casting at the mirror, and stop them |
 
 A caller acts as its token's name: notes are from it, widgets live under its source, and it
 can only clear its own. Missing token: 401; wrong scope or someone else's name: 403. The owner
@@ -379,6 +386,44 @@ behavior is what changed, narrowed to the cases that matter; `cargo test` and `e
 need no model and are the everyday check. Harvested stubs show what happened, not what should have: fix each one's route and tools
 before adding it. Model results vary a little run to run; a case that fails once is worth
 rerunning before rewriting the prompt.
+
+## Casting to the glass (AirPlay)
+
+With `[cast] enabled = true` the mirror advertises itself as an AirPlay receiver, and a phone on the
+LAN can put its screen, a handed-over video, or its music on the glass. glassd runs the listener
+(`uxplay` — a package, not a deploy: `tools/glass-cast.sh --install`) the way it runs mpv: started at
+boot, supervised, hung up on by restarting it. Its log is all the control AirPlay gives a receiver —
+who is connecting, whether it sent a picture or only sound, whether it is waiting for a code, when it
+left — so that log is read, kept in `[cast] log_file`, and tested line by line. There is no pause,
+next or volume in that direction: those belong to the phone, and she says where they are instead of
+calling something that can't answer.
+
+A sender's picture is a **cover**: it lies over the page like mpv or the web window, which is why
+`get_screen` and her summary can say what is really on the glass (the renderer cannot see a window
+that isn't its own, so glassd reports it), and why the panel is turned for it and handed back flat
+(`[display]`). What the household asks for out loud outranks what a visitor's device sent: a scene, a
+picture, or the glass going to sleep takes the glass back from the sender.
+
+| key | |
+|---|---|
+| `access` | `paired` (default): the first cast from a device puts a four-digit code on the glass to type, once ever — then `cast, action forget` to un-invite it. `anyone`: everyone on this LAN, no code |
+| `wake_screen` | a cast may wake a dark glass. Never through `[notify] quiet_hours`: quiet hours refuse a cast outright, because the stream's volume is the sender's to control and "quietly" isn't something we can promise |
+| `max_minutes` | end a session nobody has touched, so a phone left mirroring doesn't own the glass indefinitely |
+| `paired_file` | the listener's own register (0600 — it holds other devices' public keys), which is what shuts a stranger out; glassd never copies it and never repeats a key |
+| `log_file` | every line the listener printed, for the day a phone says no and nothing else says why |
+
+She can say who is casting, end a session, read the code aloud, and forget a device (`cast`; the same
+over `POST /api/cast` with the `cast` scope). Paired names join her speech vocabulary, so "forget
+Ana's phone" is heard as *Ana* (`vocabulary.rs`). While a sender's sound is playing she needs her
+name, exactly as with a video, and the resting glass stays on rather than dozing: what's coming out of
+the speaker isn't hers (`voice.rs`). A DRM stream — Netflix, Disney+, Apple TV — is never played and
+never pretended to be, since a receiver that can't unlock it has nothing honest to draw.
+
+Chromecast is the same shape with one thing missing: senders authenticate the receiver against
+Google's Cast CA, and no receiver project ships the device keys that answer that challenge, so
+support is a household decision about where such a key comes from rather than a Friday.
+[CAST.md](../CAST.md) is the whole account, including the alternative of a page of our own to type a
+URL into.
 
 ## Config
 

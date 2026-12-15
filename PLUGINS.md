@@ -22,6 +22,7 @@ Built-in plugins in `glassd/src/plugins/`:
 | Plugin | Tools | Also | Cargo feature |
 | --- | --- | --- | --- |
 | `video` | `video`, `media` (rules only) | | always built |
+| `cast` | `cast` | | always built, off unless `[cast] enabled` |
 | `web` | `web` | the Headlines widget | always built |
 | `volume` | `volume` | | always built |
 | `pictures` | `show_picture`, `wikipedia` | | always built |
@@ -40,9 +41,9 @@ the bedroom builds as it always has. Another household picks what it uses:
 cargo build --release --no-default-features --features things,sonos
 ```
 
-`video`, `web`, `volume`, `pictures` and `hermes` are always built, because the voice loop leans
-on them directly (a video playing changes how a conversation ends, and "ask Hermes" is relayed
-without the model). They're still plugins, and any of them can be turned off at runtime.
+`video`, `cast`, `web`, `volume`, `pictures` and `hermes` are always built, because the voice loop
+leans on them directly (a video playing changes how a conversation ends, a sender's sound the same
+way, and "ask Hermes" is relayed without the model). They're still plugins, and any of them can be turned off at runtime.
 
 To turn off a plugin that's compiled in, for one mirror:
 

@@ -634,7 +634,9 @@ impl Default for CastAirplay {
         Self {
             enabled: true,
             command: "uxplay".into(),
-            ports: 7100,
+            // The AirPlay port and the two beside it. UxPlay's own default base is 7100; this is the
+            // convention senders' documentation uses and the one tools/glass-cast.sh --check looks for.
+            ports: 7000,
             resolution: "1080x1920@30".into(),
             fps: 30,
             videosink: "waylandsink".into(),

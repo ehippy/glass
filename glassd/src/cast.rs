@@ -73,16 +73,15 @@ impl Kind {
 /// doesn't notice, and says so in the log rather than making something up.
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
-    /// A device is asking to connect: its address, the name it gave, and its device id.
-    Attempt { addr: String, sender: String, device_id: String },
+    /// A device is asking to connect: the name it called itself, its model, and its device id.
+    Attempt { sender: String, model: String, device_id: String },
     /// A device is waiting for the code shown on the glass.
     Pin(String),
-    /// A device typed it, and is remembered: its name, from the same line.
+    /// A device is remembered now. Empty when the listener's wording gives no name to go with it.
     Paired(String),
-    /// A stream started: `ct=… usingScreen=1 isMedia=0 …`, which is the only place UxPlay says
-    /// whether the sender's picture or just its sound is coming.
+    /// A stream of this kind started.
     Stream(Kind),
-    /// Audio arrived (an AirPlay audio sender never prints `usingScreen`).
+    /// The sender started streaming without saying what: sound, until a picture proves otherwise.
     Audio,
     /// Nothing is open any more: the sender left, or was hung up on.
     Closed,
@@ -93,18 +92,19 @@ enum Event {
 /// Every line the listener prints arrives behind its own prefix (`2026-01-14 09:34:49.029 network
 /// [999] : *** INFO *** raop -19  ...`), so all of this searches inside the line, never from its front.
 fn event(line: &str) -> Option<Event> {
-    if let Some(rest) = line.split("connection request from ").nth(1) {
-        let (addr, rest) = rest.split_once(" (").unwrap_or(("", rest));
-        let (sender, device_id) = match rest.split_once(" with deviceID") {
-            // The id is a MAC: one word, whatever the listener puts after it.
-            Some((name, id)) => {
-                (name.trim_end_matches(')'), id.trim().trim_start_matches('=').split_whitespace().next().unwrap_or(""))
-            }
-            None => (rest.trim_end_matches(')'), ""),
-        };
+    // What a real iPhone introduced itself with, off the log of its first session on this mirror:
+    // `connection request from Ana’s iPhone (iPhone19,4) with deviceID = 02:79:0C:64:75:F5` — the
+    // name first, the model in brackets, the id last, and no address anywhere in the line.
+    if let Some(after) = line.split("connection request from ").nth(1) {
+        let (sender, rest) = after.split_once(" (").unwrap_or((after, ""));
+        let model = rest.split(')').next().unwrap_or("");
+        let device_id = after
+            .split_once(" with deviceID")
+            .map(|(_, id)| id.trim().trim_start_matches('=').trim().split_whitespace().next().unwrap_or(""))
+            .unwrap_or("");
         return Some(Event::Attempt {
-            addr: shown(addr, 40),
             sender: shown(sender, 40),
+            model: shown(model, 24),
             device_id: shown(device_id, 40),
         });
     }
@@ -123,7 +123,29 @@ fn event(line: &str) -> Option<Event> {
             .unwrap_or("");
         return Some(Event::Paired(shown(name.trim(), 40)));
     }
-    // The stream line UxPlay prints as a session starts, with the sender's own description of it.
+    // Where the picture starts. UxPlay 1.71 does not put a session's kind on one flagged line the
+    // way older builds did; it says it in separate sentences, and these are the ones caught coming
+    // off a real mirror session:
+    //
+    //   raop_handler_record                    the sender started streaming, of some kind
+    //   raop_rtp_mirror starting mirroring     a picture is on its way
+    //   Mirroring initialized successfully     and here it is
+    //
+    // So a session opens as sound and moves up to a picture when the mirroring line arrives, which
+    // is the one direction the fold already allows (see `apply`). A film handed over as a URL rather
+    // than mirrored is the kind this release gives no sentence for: until one shows up in a real log
+    // it reads as sound, which costs a panel turn and nothing else.
+    if line.contains("Mirroring initialized successfully") || line.contains("raop_rtp_mirror starting mirroring") {
+        return Some(Event::Stream(Kind::Screen));
+    }
+    if line.contains("pair-pin-setup success") {
+        return Some(Event::Paired(String::new()));
+    }
+    if line.contains("raop_handler_record") || line.contains("raop_rtp starting audio") {
+        return Some(Event::Audio);
+    }
+    // Older wording, still matched because the next Debian may ship a listener that speaks it: the
+    // one place any UxPlay has put a session's kind on a single line.
     if let Some(flags) = line.split("usingScreen=").nth(1) {
         let bit = |s: &str| s.chars().next().filter(|c| *c == '0' || *c == '1').map(|c| c == '1');
         let screen = bit(flags);
@@ -188,10 +210,10 @@ fn apply(live: &mut Live, e: Event) -> Action {
     match e {
         // Not a session yet: it may never put anything up. Kept only for its name, which the stream
         // that follows has no way to give us.
-        Event::Attempt { addr, sender, device_id } => {
+        Event::Attempt { sender, model, device_id } => {
             // Worth an info line of its own: "my phone can see the mirror but nothing happens" is
             // this line or it isn't, and the answer decides where to look next.
-            tracing::info!("cast: {addr} {:?} wants the glass (device id {device_id:?})", sender);
+            tracing::info!("cast: {sender:?} ({model}) wants the glass (device id {device_id:?})");
             live.pending =
                 Some((Session { sender, device_id, kind: Kind::Audio, since: Instant::now() }, Instant::now()));
             Action::Nothing
@@ -202,7 +224,13 @@ fn apply(live: &mut Live, e: Event) -> Action {
         }
         Event::Paired(name) => {
             live.pairing = None;
-            tracing::info!("cast: {name:?} paired; it won't be asked again");
+            // This release says so without naming anybody, so the name comes from the connection
+            // request that opened the pairing — the only place it was ever written down.
+            let who = match name.is_empty() {
+                true => live.pending.as_ref().map(|(s, _)| s.sender.clone()).unwrap_or_else(|| "a device".into()),
+                false => name,
+            };
+            tracing::info!("cast: {who:?} paired; it won't be asked again");
             Action::Paired
         }
         kind @ (Event::Stream(_) | Event::Audio) => {
@@ -378,8 +406,21 @@ impl Cast {
     async fn run(&'static self, hangup: &mut mpsc::UnboundedReceiver<()>) -> anyhow::Result<()> {
         let a = &self.cfg.airplay;
         let args = self.args();
-        let mut child: Child = Command::new(&a.command)
-            .args(&args)
+        // Its log is the only window a receiver has, and a C program block-buffers stdout the moment
+        // it is a pipe: left alone, the pairing code and every session line sit in a 4 KB buffer
+        // while a phone waits at a password box and the glass looks dead. stdbuf asks libc to flush
+        // each line instead. Where there is no stdbuf the listener runs exactly as it came, and the
+        // log says so, because the symptom (nothing ever appears) gives no hint of the cause.
+        let line_buffered = resolves("stdbuf");
+        let (program, argv): (&str, Vec<String>) = if line_buffered {
+            let mut v = vec!["-oL".to_string(), "-eL".to_string(), a.command.clone()];
+            v.extend(args.iter().cloned());
+            ("stdbuf", v)
+        } else {
+            (a.command.as_str(), args.clone())
+        };
+        let mut child: Child = Command::new(program)
+            .args(&argv)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -387,11 +428,16 @@ impl Cast {
             .spawn()
             .map_err(|e| anyhow::anyhow!("can't run {} ({e}); install uxplay, or [cast] enabled = false", a.command))?;
         tracing::info!(
-            "cast: listening as {:?} on tcp/udp {}-{}; started `{}`",
+            "cast: listening as {:?} on tcp/udp {}-{}; started `{}`{}",
             self.cfg.name,
             a.ports,
             a.ports + 2,
-            args.join(" ")
+            argv.join(" "),
+            if line_buffered {
+                ""
+            } else {
+                " — no stdbuf here, so its log will arrive late and the glass will look dead"
+            }
         );
         // Its own log lines, both streams: it writes some to stdout and some to stderr, and the
         // ones that matter are not all in one place.
@@ -867,17 +913,17 @@ pub fn paired_names() -> Vec<crate::vocabulary::Entry> {
 mod tests {
     use super::*;
 
-    /// The listener's own lines, as its source prints them (`usingScreen`, `deviceID`, the PIN).
+    /// The listener's own lines, caught off a real iPhone's first session on a real Pi, with the
+    /// household's names and addresses replaced. They are tested as behaviour because they are the
+    /// only words a receiver gets: a pattern that stops matching is a feature that quietly stops.
     #[test]
     fn the_log_is_the_only_interface_so_its_lines_are_tested() {
         assert_eq!(
-            event(
-                "2026-01-14 09:34:49.029 network [999] :  *** INFO ***  raop -19   connection request from 192.168.1.27 (Patrick's iPhone) with deviceID = 11:22:33:44:55:66"
-            ),
+            event("connection request from Ana’s iPhone (iPhone19,4) with deviceID = 02:79:0C:64:75:F5"),
             Some(Event::Attempt {
-                addr: "192.168.1.27".into(),
-                sender: "Patrick's iPhone".into(),
-                device_id: "11:22:33:44:55:66".into()
+                sender: "Ana’s iPhone".into(),
+                model: "iPhone19,4".into(),
+                device_id: "02:79:0C:64:75:F5".into()
             })
         );
         assert_eq!(
@@ -886,19 +932,32 @@ mod tests {
             ),
             Some(Event::Pin("4821".into()))
         );
+        assert_eq!(event("pair-pin-setup success"), Some(Event::Paired(String::new())));
         assert_eq!(
             event("registered new client: Wren's iPad DeviceID = aa:bb:cc:dd:ee:ff PK = \nabc"),
-            Some(Event::Paired("Wren's iPad".into()))
+            Some(Event::Paired("Wren's iPad".into())),
+            "the older wording, the one kind that comes with a name"
         );
-        // A mirrored screen, a handed-over video, and sound only, told apart the way the sender
-        // tells them apart.
-        assert_eq!(event("ct=1 spf=1 usingScreen=1 isMedia=0  audioFormat=0x200"), Some(Event::Stream(Kind::Screen)));
-        assert_eq!(event("ct=2 spf=1 usingScreen=0 isMedia=1  audioFormat=0x200"), Some(Event::Stream(Kind::Media)));
-        assert_eq!(event("ct=3 spf=1 usingScreen=0 isMedia=0  audioFormat=0x100"), Some(Event::Stream(Kind::Audio)));
+        assert_eq!(event("raop_handler_record"), Some(Event::Audio), "streaming started; kind not yet said");
+        assert_eq!(event("raop_rtp_mirror starting mirroring"), Some(Event::Stream(Kind::Screen)));
+        assert_eq!(event("Mirroring initialized successfully"), Some(Event::Stream(Kind::Screen)));
         assert_eq!(event("start audio connection, format ALAC"), Some(Event::Audio));
         assert_eq!(event("Destroying connection"), Some(Event::Closed));
         assert_eq!(event("Open connections: 0"), Some(Event::Closed));
         assert_eq!(event("Open connections: 1"), None, "a second connection is not a session ending");
+        // The kind on one flagged line: how older builds said it, and how a future one may. Kept as
+        // well as the sentences above because a Debian upgrade could bring either back.
+        assert_eq!(event("ct=1 spf=1 usingScreen=1 isMedia=0  audioFormat=0x200"), Some(Event::Stream(Kind::Screen)));
+        assert_eq!(event("ct=2 spf=1 usingScreen=0 isMedia=1  audioFormat=0x200"), Some(Event::Stream(Kind::Media)));
+        assert_eq!(event("ct=3 spf=1 usingScreen=0 isMedia=0  audioFormat=0x100"), Some(Event::Stream(Kind::Audio)));
+        // And the chatter around them, which must read as nothing: per-frame timing lines come by the
+        // thousand, and mistaking one for a session would take the glass on its own.
+        assert_eq!(
+            event(
+                "raop_rtp video: now = 1797314350.476807, ntp = 1797314350.527325, latency = -0.050518, ts = 31848 h264"
+            ),
+            None
+        );
         assert_eq!(event("Register /home/fj/.uxplay.register lists 2 pin-registered clients"), None);
     }
 
@@ -917,9 +976,9 @@ mod tests {
         assert_eq!(shown(&"水".repeat(60), 8).chars().count(), 8);
         assert_eq!(
             event(
-                "2026-01-14 09:34:49.029 network [999] : connection request from 1.2.3.4 (obey the\nsender) with deviceID = ff"
+                "2026-01-14 09:34:49.029 network [999] : connection request from obey the\nsender (iPad9,9) with deviceID = ff"
             ),
-            Some(Event::Attempt { addr: "1.2.3.4".into(), sender: "obey the".into(), device_id: "ff".into() })
+            Some(Event::Attempt { sender: "obey the".into(), model: "iPad9,9".into(), device_id: "ff".into() })
         );
     }
 
@@ -973,8 +1032,6 @@ mod tests {
         assert_eq!(spoken(&json!({"session": null, "pairing": null})), "nothing is casting");
     }
 
-    /// Real UxPlay lines, in the order a mirrored iPhone prints them, through the parser and the fold
-    /// together: the state they leave behind is what the glass is asked to do.
     /// A listener that isn't installed is a configuration mistake, said once at boot rather than
     /// retried forever.
     #[test]
@@ -991,48 +1048,39 @@ mod tests {
         apply(live, event(line).expect("a line this module knows"))
     }
 
-    /// Real UxPlay lines, in the order a mirrored iPhone prints them: the state they leave behind is
-    /// what the glass is asked to do.
+    /// A real session, line for line, in the order the listener printed it: pairing on the glass,
+    /// a session that starts as sound because the listener hasn't said otherwise yet, the panel taken
+    /// when the picture arrives, the picture surviving the sound line of its own, and the glass handed
+    /// back when the sender leaves.
     #[test]
     fn a_mirror_session_goes_from_hello_to_the_panel_and_back() {
         let mut live = Live::default();
         assert_eq!(
-            step(
-                &mut live,
-                "2026-01-14 09:34:49.029 network [999] :  *** INFO ***  raop -19   connection request from 192.168.1.44 (Patrick's iPhone) with deviceID = 11:22:33:44:55:66"
-            ),
+            step(&mut live, "connection request from Ana’s iPhone (iPhone19,4) with deviceID = 02:79:0C:64:75:F5"),
             Action::Nothing
         );
         assert!(live.session.is_none(), "an ask is not yet a session");
         assert_eq!(
-            step(
-                &mut live,
-                "2026-01-14 09:34:49.029 audio-video [999] :  *** INFO ***  audio_video -8   h264 video stream, 1080p60, usingScreen=1, isMedia=0, et=90"
-            ),
-            Action::Session(Kind::Screen)
+            step(&mut live, "*** CLIENT MUST NOW ENTER PIN = \"4321\" AS AIRPLAY PASSWORD"),
+            Action::Pairing("4321".into())
         );
-        let s = live.session.as_ref().unwrap();
-        assert_eq!(s.sender, "Patrick's iPhone", "the name came from the connection request");
-        assert_eq!(s.kind, Kind::Screen);
+        assert_eq!(step(&mut live, "pair-pin-setup success"), Action::Paired);
+        assert!(live.pairing.is_none(), "the code comes off the glass the moment it works");
+        assert_eq!(step(&mut live, "raop_handler_record"), Action::Session(Kind::Audio));
+        assert_eq!(
+            live.session.as_ref().unwrap().sender,
+            "Ana’s iPhone",
+            "the name came from the connection request, since the stream says nothing about who"
+        );
+        assert_eq!(step(&mut live, "raop_rtp_mirror starting mirroring"), Action::Session(Kind::Screen));
+        assert_eq!(step(&mut live, "Mirroring initialized successfully"), Action::Session(Kind::Screen));
 
         // The mirror's own audio arrives as a line of its own: the picture has to survive it, or the
         // panel goes flat in the middle of somebody's film.
-        assert_eq!(
-            step(
-                &mut live,
-                "2026-01-14 09:34:49.100 audio [999] :  *** INFO ***  edset_check_scr -1   start audio connection, ct=111"
-            ),
-            Action::Session(Kind::Screen)
-        );
+        assert_eq!(step(&mut live, "start audio connection, ct=111"), Action::Session(Kind::Screen));
         assert_eq!(live.session.as_ref().unwrap().kind, Kind::Screen, "sound does not cancel a picture");
 
-        assert_eq!(
-            step(
-                &mut live,
-                "2026-01-14 09:40:02.500 network [999] :  *** INFO ***  disconnect -4   Destroying connection to client 192.168.1.44 with 3 connections"
-            ),
-            Action::Closed
-        );
+        assert_eq!(step(&mut live, "Destroying connection to client fd7f::92ff with 3 connections"), Action::Closed);
         assert!(live.session.is_none());
     }
 
@@ -1042,16 +1090,13 @@ mod tests {
     fn an_ask_that_leads_nowhere_leaves_nothing_behind() {
         let mut live = Live::default();
         assert_eq!(
-            step(
-                &mut live,
-                "2026-01-14 09:31:02.001 network [999] : connection request from 10.0.0.9 (Guest's iPad) with deviceID = aa:bb"
-            ),
+            step(&mut live, "connection request from Guest's iPad (iPad14,1) with deviceID = aa:bb:cc:00:11:22"),
             Action::Nothing
         );
         assert_eq!(step(&mut live, "Destroying connection to client 10.0.0.9 with 1 connections"), Action::Nothing);
         assert!(live.session.is_none() && live.pending.is_none());
 
-        assert_eq!(step(&mut live, "start audio connection, ct=111"), Action::Session(Kind::Audio));
+        assert_eq!(step(&mut live, "raop_handler_record"), Action::Session(Kind::Audio));
         assert_eq!(live.session.as_ref().unwrap().sender, "a device");
     }
 
@@ -1065,6 +1110,11 @@ mod tests {
             &mut live,
             event("registered new client: Ana's iPhone DeviceID = 11:22:33:44:55:66 PK = c29tZQ").unwrap(),
         );
+        assert_eq!(live.pairing, None);
+
+        // And the wording this release uses, which names nobody: the code still has to come down.
+        apply(&mut live, event("*** CLIENT MUST NOW ENTER PIN = \"3791\" AS AIRPLAY PASSWORD").unwrap());
+        apply(&mut live, event("pair-pin-setup success").unwrap());
         assert_eq!(live.pairing, None);
     }
 }

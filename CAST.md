@@ -396,6 +396,13 @@ so the policy is explicit, off by default, and identical for every protocol:
 * **No recording.** UxPlay's `-mp4`/`-vdmp`/`-admp` are debugging tools; none of them are enabled
   from this repo, ever, in either direction.
 
+**An open one this raises**: a device that has never paired needs to *read* the glass, and nothing in
+the current code wakes it for a pairing code — only a session that is already allowed wakes the screen.
+So with the mirror dark, a first-time device can't get in, which is consistent with quiet hours but is a
+decision rather than a fact. Either the code is allowed to light the glass (a stranger's phone then has a
+way to wake a bedroom mirror, once per device) or pairing is something the household does when the glass
+is already awake, and says so on the phone rather than on the glass.
+
 ## Her side
 
 One tool, in `OFFER_ORDER` next to `video` and `music` because those are the three she confuses:
@@ -577,6 +584,26 @@ Following the way this repo already separates testable decisions from hardware:
 above, and the `--no-default-features` run proves a build with no `[cast]` section at all still
 compiles and passes — casting must be inert by default, and a build that can't start an mDNS
 listener must still boot.
+
+**What the first real session taught**, on the day the package was installed, because until a phone
+actually picked the mirror up none of this was knowable:
+
+- *The log is buffered, and that is a behaviour bug, not a detail.* A C program block-buffers stdout
+  the moment it's a pipe, so every line this design depends on — the pairing code above all — sat in
+  a 4 KB buffer. The visible symptom was a phone at a password box and a mirror with nothing to show,
+  which points at mDNS, the network, the phone: anywhere but the pipe. glassd now starts the listener
+  through `stdbuf -oL` and says so in the log when there's no stdbuf to do it with.
+- *The wording in the spec and the tests was the wording of a different release.* 1.71 never prints
+  the `usingScreen=` / `isMedia=` line; it says `raop_handler_record`, then
+  `raop_rtp_mirror starting mirroring`, then `Mirroring initialized successfully`, and it puts the
+  sender's *name* where the older line had an address. The parser tests now walk a captured session,
+  names and addresses replaced, rather than lines copied from someone else's debug log.
+- *A pairing code that can't be read is the whole feature.* With `access = "paired"`, a missed code
+  isn't a cosmetic miss: the mirror is unreachable, and "try again" is all anyone can do. That's why
+  the note goes up on the glass and `cast, action pair` can bring it back on demand.
+- *Unverified and still open:* `-reg` never wrote a register file on this Pi, so `cast, action forget`
+  currently has nothing to forget. The register is what makes forgetful the only way to un-invite a
+  neighbour, so this is a real hole, not a loose end — see §Who may cast.
 
 **On the mirror, `tools/cast-check.sh`** (the checks that need hardware, run by hand, printing one
 line per expectation): `avahi-browse` sees `_airplay._tcp` and `_raop._tcp` (and

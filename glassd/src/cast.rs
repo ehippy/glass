@@ -376,6 +376,23 @@ pub fn init(cfg: &config::Cast, display: &config::Display, hub: Hub, notes: Noti
     tokio::spawn(cast.supervise());
 }
 
+/// Whether the household's quiet hours turn a cast away. Allowed by default now: the people who
+/// switched the mirror on are the ones whose night this is, and a household that wants no casting
+/// after midnight says `quiet_hours = false`. It used to refuse by default, which meant the feature
+/// went dark at exactly the hours someone lying in bed is most likely to want it — and, since the
+/// pairing code is a note on the glass, it meant the code went unreadable too.
+fn refused_in_quiet_hours(cfg: &config::Cast, quiet: bool) -> bool {
+    quiet && !cfg.quiet_hours
+}
+
+/// May a pairing code wake a dark glass to be read? The glass is often dark precisely when someone
+/// reaches for the AirPlay menu, and a code nobody can see is not a way in. But waking the bedroom to
+/// display a code quiet hours are about to refuse is a cruelty, so this asks the same question the
+/// session asks.
+fn wake_for_code(cfg: &config::Cast, quiet: bool, off: bool) -> bool {
+    off && cfg.wake_screen && !refused_in_quiet_hours(cfg, quiet)
+}
+
 impl Cast {
     /// Keep a listener up forever: start it, read its log, and come back after a pause when it
     /// dies — which is also how "stop casting" works.
@@ -572,10 +589,10 @@ impl Cast {
             (s.sender.clone(), live.claim.is_some())
         };
         // Quiet hours are the household's, not the sender's, and this is decided before anything is
-        // touched: a stream's own level is the phone's to turn down, so "play it quietly" isn't
-        // something this mirror can promise. It refuses outright and says so on the glass, unless the
-        // household has asked for casting at night.
-        if self.hub.quiet_hours.active() && !self.cfg.quiet_hours {
+        // touched — refused outright rather than played quietly, since a stream's own level is the
+        // phone's to turn down. Households are allowed to cast through them by default now;
+        // `quiet_hours = false` is how a mirror says it must stay silent.
+        if refused_in_quiet_hours(&self.cfg, self.hub.quiet_hours.active()) {
             tracing::info!("cast: {sender:?} is refused; quiet hours");
             self.note(
                 notify::Level::Info,
@@ -626,6 +643,13 @@ impl Cast {
     /// A device is waiting to be let in, and the code has to be readable somewhere: this is the
     /// thing it's standing in front of.
     async fn pairing(&'static self, pin: &str) {
+        // A note on a dark glass is not a way in. The first real household tried to pair at 23:35,
+        // was shown 1134 on a panel that was powered down, saw nothing, and concluded the feature was
+        // broken — so the glass wakes to be read, when this household allows casting right now.
+        if wake_for_code(&self.cfg, self.hub.quiet_hours.active(), self.hub.is_off()) {
+            tracing::info!("cast: waking the glass so the pairing code can be read");
+            self.hub.state("ambient");
+        }
         tracing::info!("cast: showing the pairing code {pin}");
         self.note(
             notify::Level::Notice,
@@ -1118,6 +1142,41 @@ mod tests {
     }
 
     /// The code lives on the glass only while a device is standing in front of it waiting.
+    /// Stripping `INFO: 2158.5: ` is what lets a line that scrolled past before glassd started be
+    /// read as news — and it is a reading of someone else's format, so it is anchored here.
+    #[test]
+    fn the_parser_reads_only_the_prefix_it_promises() {
+        assert_eq!(event("INFO: 2158.5: Mirroring initialized successfully").unwrap(), Event::Stream(Kind::Screen));
+        assert_eq!(event("INFO: 2158.5: raop_handler_record").unwrap(), Event::Audio);
+        // An ordinary INFO line is still someone else's sentence, not a session.
+        assert!(event("INFO: 2158.5: some future sentence").is_none());
+    }
+
+    #[test]
+    fn a_night_cast_is_allowed_unless_the_household_says_otherwise() {
+        let mut night = config::Cast::default();
+        assert!(!refused_in_quiet_hours(&night, true), "the default lets a household cast at night");
+        assert!(!refused_in_quiet_hours(&night, false), "and outside quiet hours, obviously");
+        night.quiet_hours = false;
+        assert!(refused_in_quiet_hours(&night, true), "`quiet_hours = false` is how a household opts out");
+        assert!(!refused_in_quiet_hours(&night, false));
+    }
+
+    #[test]
+    fn a_pairing_code_wakes_the_glass_it_has_to_be_read_on() {
+        let cfg = config::Cast::default();
+        assert!(wake_for_code(&cfg, false, true), "a dark glass wakes so the code can be read");
+        assert!(wake_for_code(&cfg, true, true), "and so it wakes at night, when a cast is allowed");
+        assert!(!wake_for_code(&cfg, false, false), "an awake glass is not woken for anything");
+        // The two answers have to agree: never wake a bedroom to show a code about to be refused.
+        let mut dark = config::Cast::default();
+        dark.quiet_hours = false;
+        assert!(!wake_for_code(&dark, true, true), "no waking for a cast this household refuses");
+        let mut blind = config::Cast::default();
+        blind.wake_screen = false;
+        assert!(!wake_for_code(&blind, false, true), "`wake_screen = false` means the glass stays dark");
+    }
+
     #[test]
     fn a_paired_device_takes_the_code_off_the_glass() {
         let mut live = Live::default();

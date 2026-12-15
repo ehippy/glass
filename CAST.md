@@ -396,12 +396,14 @@ so the policy is explicit, off by default, and identical for every protocol:
 * **No recording.** UxPlay's `-mp4`/`-vdmp`/`-admp` are debugging tools; none of them are enabled
   from this repo, ever, in either direction.
 
-**An open one this raises**: a device that has never paired needs to *read* the glass, and nothing in
-the current code wakes it for a pairing code — only a session that is already allowed wakes the screen.
-So with the mirror dark, a first-time device can't get in, which is consistent with quiet hours but is a
-decision rather than a fact. Either the code is allowed to light the glass (a stranger's phone then has a
-way to wake a bedroom mirror, once per device) or pairing is something the household does when the glass
-is already awake, and says so on the phone rather than on the glass.
+**Now decided, because the first real pairing found it**: a device that has never paired has to *read*
+the glass, and only a session that was already allowed woke the screen — so a dark mirror meant a
+first-time device could not get in at all. The glass now wakes to show the code, and it wakes only when
+this household allows casting at that moment, since waking a bedroom to display a code that is about to
+be refused is a cruelty. That makes the stranger's phone able to wake a bedroom mirror once per device,
+which is the price of the feature and now an explicit one; `wake_screen = false` declines it, and
+`quiet_hours = false` declines both. `wake_for_code` in `cast.rs` is the single predicate the two
+questions ask, so they cannot drift apart, and its four cases are tested.
 
 ## Her side
 
@@ -451,7 +453,7 @@ enabled = false
 name = "Glass"                  # what senders see in their picker
 access = "paired"               # "paired": a code on the glass, once per device, ever. "anyone": this whole LAN
 wake_screen = true              # a cast may wake a dark glass
-quiet_hours = false             # false: quiet hours refuse a cast outright — its volume is the sender's, so "quietly" can't be promised
+# quiet_hours = true            # whether a cast is allowed through [notify] quiet_hours. Allowed by default: whoever switched casting on owns the night. false refuses a cast outright — its volume is the sender's, so "quietly" can't be promised
 max_minutes = 90                # a session nobody has touched ends by itself; 0 = never
 paired_file = "cast-paired.txt" # the listener's own register: who may come back (0600; holds their public keys)
 key_file = "cast-airplay.key"  # this mirror's key, so a paired device stays paired across a restart
@@ -600,7 +602,10 @@ actually picked the mirror up none of this was knowable:
   names and addresses replaced, rather than lines copied from someone else's debug log.
 - *A pairing code that can't be read is the whole feature.* With `access = "paired"`, a missed code
   isn't a cosmetic miss: the mirror is unreachable, and "try again" is all anyone can do. That's why
-  the note goes up on the glass and `cast, action pair` can bring it back on demand.
+  the note goes up on the glass and `cast, action pair` can bring it back on demand. It was also the
+  first thing the household hit: at 23:35 the daemon wrote *`cast: showing the pairing code 1134`*, the
+  note went into the inbox, and the panel was powered down, so what they saw was a mirror that ignored
+  them. A note on a dark glass is not a way in — hence waking the glass for the code.
 - *Unverified and still open:* `-reg` never wrote a register file on this Pi, so `cast, action forget`
   currently has nothing to forget. The register is what makes forgetful the only way to un-invite a
   neighbour, so this is a real hole, not a loose end — see §Who may cast.
@@ -640,11 +645,14 @@ deadline it didn't have when this was a plan.
 3. **Live mirroring covers the swarm — a TV for the duration. Acceptable?** **Landed as yes.** The
    sender's picture lies over the swarm like a show does. The mirror-while-mirrored idea (Phase 2e) is
    still the nicer thing to live with and still a research project.
-4. **What may a paired sender do at 3 a.m.?** **Landed as: nothing that makes noise or light.**
-   `[cast] quiet_hours` refuses a cast outright during quiet hours, `[cast] wake_screen` covers the
-   ordinary dark screen, and an untouched session ends after `[cast] max_minutes`. A household that
-   wants casting at night says so in its own config — and should think about the fact that the volume
-   belongs to the phone.
+4. **What may a paired sender do at 3 a.m.?** **Landed as refusing, and the first household overruled
+   me the same night** — which is the right way for a default to be wrong. It shipped as
+   `[cast] quiet_hours = false`: refuse outright, because the stream's level is the sender's to turn
+   down and "play it quietly" is not a promise a receiver can keep. But quiet hours belong to the people
+   who switched casting on, and a default that refuses makes the feature go dark at exactly the hours
+   someone lying in bed reaches for it. So the default is now *allowed*, `false` is the opt-out, and it
+   still refuses outright rather than pretending at quiet. An untouched session still ends after
+   `[cast] max_minutes`.
 5. **Pairing by default — right for a bedroom mirror?** **Landed as yes**: code on the glass, once per
    device, `cast, action forget` to undo. `anyone` is one line in `household/glassd.toml` for a
    living-room mirror on a LAN the household trusts.

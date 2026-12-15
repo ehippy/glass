@@ -567,8 +567,11 @@ pub struct Cast {
     pub access: CastAccess,
     /// A sender may wake a dark glass.
     pub wake_screen: bool,
-    /// Cast is refused outright during [notify] quiet_hours rather than played quietly: the
-    /// stream's own volume is the sender's, so "quietly" isn't something we can promise.
+    /// Whether a cast is allowed while [notify] quiet_hours run. Allowed by default: whoever
+    /// switched casting on owns the night, and refusing by default turned the feature off at
+    /// exactly the hours it gets asked for. Set false for a mirror that must stay silent — a cast
+    /// is then refused outright, since a stream's own level is the sender's to turn down and
+    /// "play it quietly" is not something this mirror can promise.
     pub quiet_hours: bool,
     /// End a session nobody has touched. 0 = never.
     pub max_minutes: u32,
@@ -588,7 +591,7 @@ impl Default for Cast {
             name: "Glass".into(),
             access: CastAccess::Paired,
             wake_screen: true,
-            quiet_hours: false,
+            quiet_hours: true,
             max_minutes: 180,
             paired_file: "cast-paired.txt".into(),
             key_file: "cast-airplay.key".into(),
@@ -1042,6 +1045,12 @@ mod tests {
         let (before, after) = cfg.display.cover_commands();
         assert_eq!(before, "wlr-randr --output HDMI-A-1 --transform 90");
         assert_eq!(after, "wlr-randr --output HDMI-A-1 --transform normal");
+        // The same argument ships the casting defaults: nobody is advertised to until a household
+        // says so, a stranger cannot get a picture on this mirror, and the glass may wake for it.
+        assert!(!cfg.cast.enabled, "a mirror opts into being cast to");
+        assert_eq!(cfg.cast.access, CastAccess::Paired, "by default, paired devices only");
+        assert!(cfg.cast.wake_screen, "casting means putting something on the glass, which means waking it");
+        assert!(cfg.cast.quiet_hours, "and the household that turned casting on may cast at night");
         assert!(
             cfg.video.mpv_before.is_empty() && cfg.video.mpv_after.is_empty(),
             "[video] leaves the panel turn to [display]"

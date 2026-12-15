@@ -37,6 +37,10 @@ use crate::{
 };
 
 static CAST: OnceLock<Cast> = OnceLock::new();
+/// Why casting is asked for but not listening, when that's the case: the same reason we logged, kept
+/// for `status`, so she can say what's missing instead of saying casting isn't turned on — which
+/// would contradict what the household's own config says.
+static UNLISTENING: OnceLock<String> = OnceLock::new();
 
 /// What a sender is putting on the glass. A picture is drawn into the turned panel, so it needs the
 /// panel's turn; sound alone does not, and turning the panel would tip the mirror's own page over.
@@ -295,6 +299,7 @@ pub fn init(cfg: &config::Cast, display: &config::Display, hub: Hub, notes: Noti
     }
     if !cfg.airplay.enabled || cfg.airplay.command.trim().is_empty() {
         tracing::warn!("cast: on, but there is nothing to listen with ([cast] command)");
+        let _ = UNLISTENING.set("there is nothing set to listen with ([cast] command)".into());
         return;
     }
     // The listener is a package, not part of this repo, and a glassd that can't find it should say so
@@ -306,6 +311,7 @@ pub fn init(cfg: &config::Cast, display: &config::Display, hub: Hub, notes: Noti
             cfg.airplay.command,
             cfg.airplay.command
         );
+        let _ = UNLISTENING.set(format!("{} isn't installed", cfg.airplay.command));
         return;
     }
     let (before, after) = display.cover_commands();
@@ -697,7 +703,10 @@ fn devices(file: &std::path::Path) -> Vec<Value> {
 /// `{"action":"status"|"stop"|"pair"|"forget"}`: the voice tool and `/api/cast` both come here.
 pub async fn act(args: &Value) -> String {
     let Some(cast) = get() else {
-        return "error: casting isn't turned on for this mirror ([cast] enabled = true)".into();
+        return match UNLISTENING.get() {
+            Some(why) => format!("error: casting is asked for but isn't listening, because {why}"),
+            None => "error: casting isn't turned on for this mirror ([cast] enabled = true)".into(),
+        };
     };
     match args["action"].as_str().unwrap_or("status") {
         "stop" => {
@@ -800,7 +809,10 @@ pub fn active() -> bool {
 pub fn status() -> Value {
     match get() {
         Some(c) => c.status(),
-        None => json!({"on": false, "listening": false, "enabled": false}),
+        None => match UNLISTENING.get() {
+            Some(why) => json!({"on": false, "listening": false, "enabled": true, "why": why}),
+            None => json!({"on": false, "listening": false, "enabled": false}),
+        },
     }
 }
 

@@ -141,7 +141,7 @@ corner). Built-in timers still handle alarms; external countdowns show `Done` un
 |---|---|---|
 | `stat` | `value` (12 chars), `label` | small |
 | `countdown` | `ends_ms`, `label` | small |
-| `list` | `label`, `detail?` (32, a caps line under the label: "last 7 days", "as of 4m ago"), `style?` (`line` default, `bars`), `items`: 1–12 × `{text, kicker?, value?, sub?, state?, points?, art?}`; state `ok`, `running`, `warn`, `error`, `idle`; `points`: 2–24 numbers, oldest first, drawn in the row as a line or bars | medium |
+| `list` | `label`, `detail?` (32, a caps line under the label: "last 7 days", "as of 4m ago"), `style?` (`line` default, `bars`), `items`: 1–12 × `{text, kicker?, value?, sub?, state?, source?, points?, art?}`; state `ok`, `running`, `warn`, `error`, `idle`; `source`: whose row ("claude", "hermes") — the mark takes that agent's colour; `points`: 2–24 numbers, oldest first, drawn in the row as a line or bars | medium |
 | `checklist` | `label`, `items`: 1–12 × `{text, ok}` | medium |
 | `progress` | `label`, `percent` 0–100, `detail?` | small |
 | `trend` | `label`, `points`: 2–48 numbers oldest first, `unit?`, `detail?` (32, the window or the age), `style?` (`line` default, `bars`) | medium |

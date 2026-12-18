@@ -24,7 +24,7 @@ competes with the scenes or the corners.
 | Kind | Default | Shelf | Small form |
 | --- | --- | --- | --- |
 | stat, countdown, message | small | (notes: medium, the full note paged) | itself |
-| list | medium | up to 5 rows, status marks, right-aligned values; a row may carry a caps line over its words and another under its value, its own history (a line, or bars) and its picture | a row at a time, its number over its name |
+| list | medium | up to 5 rows, status marks (in the row's agent's colour when it names one), right-aligned values; a row may carry a caps line over its words and another under its value, its own history (a line, or bars) and its picture | a row at a time, its number over its name |
 | list, `dense` | medium | small type, rows wrapped (up to 3 lines), as many as fit | a row at a time |
 | checklist | medium | up to 5 rows, done or not | "2/3" |
 | progress | small | big percent, detail, a particle bar | percent with a short bar |

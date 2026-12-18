@@ -168,6 +168,10 @@ pub struct ListItem {
     /// A status mark beside the row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Mark>,
+    /// Whose row it is, in the agent's own word ("claude", "hermes"): the page draws the row's mark
+    /// in that agent's colour, so a board of mixed agents reads before it is read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// Recent history, oldest first: a small sparkline in the row (on the shelf and full screen).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub points: Option<Vec<f64>>,
@@ -919,6 +923,9 @@ fn validate(c: &mut Content, now: u64) -> Result<(), String> {
                 opt(&mut i.value, 20);
                 // what a value counts is the other caps line, and gets the same room a kicker has
                 caps(&mut i.sub, 28);
+                // whose row: an agent's own name, kept as the sender spells it, since that is the
+                // name the page looks its colour up under
+                opt(&mut i.source, 20);
                 if i.art.as_ref().is_some_and(|a| !own_art(a)) {
                     i.art = None;
                 }
@@ -1344,7 +1351,7 @@ mod tests {
         s.uploads().put("axon", "lake", png.get_ref(), Some(60)).unwrap();
         let put = |v: serde_json::Value| s.put("axon", "w", serde_json::from_value(v).unwrap());
         let board = put(json!({"kind":"list","label":"Agent work","detail":"last 7 days","style":"bars",
-            "items":[{"text":"Rename image sorting tools","kicker":"solcast · mac","value":"2.2M",
+            "items":[{"text":"Rename image sorting tools","kicker":"solcast · mac","value":"2.2M","source":"claude",
                 "sub":"in 1.1M out 15k","state":"running","points":[0,14,38,2],"art":"@lake"},
                 {"text":"Back up memories","value":"14"}]}))
             .unwrap();
@@ -1358,6 +1365,9 @@ mod tests {
         // a row's history and its picture travel together: the page puts the picture where it has
         // room and the graph where it doesn't, which is its business, not the server's
         assert_eq!(wire["items"][0]["points"], json!([0.0, 14.0, 38.0, 2.0]));
+        // whose row it is rides along as the sender spells it, since that is the name the page
+        // looks its colour up under
+        assert_eq!(wire["items"][0]["source"], "claude");
         assert!(wire["items"][0]["art"].as_str().unwrap().starts_with("/uploads/"));
         assert!(wire["items"][1].get("kicker").is_none());
         // a kicker is short by design; a long one is cut to a kicker, not carried as a sentence

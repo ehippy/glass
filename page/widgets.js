@@ -255,7 +255,18 @@ function listRows(b, d){
 function listBox(b, d){
   const tile = !(d.items || []).some(it => it.art) || d.dense ? 0 : LIST_TILE;
   const gap = tile ? 14 : 0;
-  return {tile, x: b.x + tile + gap, w: b.w - tile - gap, spark: tile ? b.w >= 380 : true};
+  // A box that narrows takes a row's lines away in the order they matter least: the bars go first (a
+  // number stands in for them), then the caption under the number. The words, and the line over them
+  // saying whose row it is, are the reason the row exists, so they are the last thing left.
+  return {tile, x: b.x + tile + gap, w: b.w - tile - gap, spark: tile ? b.w >= 380 : true, caps: b.w >= 300};
+}
+// Where a row's own history goes, and what its words and its number each get. A plain row keeps the
+// band a list has always had; a board row's moves right, because its words — a session's own
+// sentence rather than a name — are why the row is there, and a week of bars needs only so much.
+// Both the swarm and the ink ask this one question, so the graph and the words never overlap.
+function rowSpark(box, tall){
+  const [from, to] = tall ? [0.52, 0.7] : [SPARK.from, SPARK.to];
+  return {x0: box.x + box.w * from, x1: box.x + box.w * to, words: box.w * from - 8, number: box.w * (1 - to) - 8};
 }
 // A dense list (the debug widget): small type, each row wrapped to the lines it needs (three at
 // most), as many rows as the box holds. Where each row goes, for its words and its mark alike.
@@ -482,8 +493,8 @@ function boxParticles(w, geo, i0, i1){
       const each = Math.floor((i1 - at) / sparks);
       d.items.slice(0, rows.fit).forEach((it, k) => {
         if (!(Array.isArray(it.points) && it.points.length > 1)) return;
-        const x0 = box.x + box.w * SPARK.from, x1 = box.x + box.w * SPARK.to, y = rows.y(k) - (rows.tall ? 11 : 0);
-        draw(g => strokeSeries(g, d, it.points, x0, x1, y, SPARK.h), at, at + each);
+        const s = rowSpark(box, rows.tall), y = rows.y(k) - (rows.tall ? 11 : 0);
+        draw(g => strokeSeries(g, d, it.points, s.x0, s.x1, y, SPARK.h), at, at + each);
         at += each;
       });
     }
@@ -964,20 +975,20 @@ function paintBox(g, w, geo, paint){
     return;
   }
   if (w.kind === 'list' || w.kind === 'checklist'){
-    const rows = listRows(b, d), box = listBox(b, d), tall = rows.tall;
+    const rows = listRows(b, d), box = listBox(b, d), tall = rows.tall, s = rowSpark(box, tall);
     d.items.slice(0, rows.fit).forEach((it, k) => {
       const y = rows.y(k), word = tall ? y + 10 : y, head = tall ? y - 12 : y;
       let room = box.w - 24;
       if (it.value){
         set('detail', '#b8b8b8', 'right');
-        const v = fitText(g, String(it.value), 'detail', box.w * 0.4, true);
+        const v = fitText(g, String(it.value), 'detail', s.number, true);
         paint(v, b.x + b.w, head); room -= g.measureText(v).width + 14;
       }
       // what the number counts, or the second one: caps under it and dimmer, so the number stays
       // the thing you read and its meaning the thing you only check when you want it
-      if (it.sub){
+      if (it.sub && box.caps){
         type(g, 'caps'); g.fillStyle = '#8a8a8a'; g.textAlign = 'right';
-        paint(fitText(g, String(it.sub).toUpperCase(), 'caps', box.w * 0.4, true), b.x + b.w, word);
+        paint(fitText(g, String(it.sub).toUpperCase(), 'caps', s.number, true), b.x + b.w, word);
       }
       // a row's own caps line: who it belongs to, over its words, so the words get a line to
       // themselves instead of spending their first one on a name
@@ -990,7 +1001,7 @@ function paintBox(g, w, geo, paint){
       set('body', (w.kind === 'checklist' && it.ok) || it.state === 'idle' ? '#7c7c7c' : '#f2f2f2');
       // a row without a status mark starts at its box's edge; one with a sparkline keeps left of it
       const sparky = box.spark && Array.isArray(it.points) && it.points.length > 1;
-      if (sparky) room = Math.min(room, box.w * SPARK.from - 8 - indent);
+      if (sparky) room = Math.min(room, s.words - indent);
       paint(fitText(g, it.text, 'body', room + 24 - indent), box.x + indent, word);
     });
     return;

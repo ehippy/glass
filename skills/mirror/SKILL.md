@@ -167,7 +167,9 @@ dot reads as one long thought, which is why these are fields and not a prefix. `
 for volume — a bar of nothing says none, where a flat line looks like the series ended. A row may
 carry `points` and `art` together; the shelf puts the picture at the row's left and leaves the
 graph out when it has no room for both (full screen shows both). A `dense` list is words only and
-drops the two lines.
+drops the two lines. And a row on a narrow shelf gives its lines up in that order — the bars, then
+the `sub` — before it lets anything happen to its words and its `kicker`, so send what you want
+shown whole on the glass you mean: two cards sharing the shelf leaves a row about half its width.
 
 **Earn the space.** The glass is small and the household reads it from across the kitchen:
 

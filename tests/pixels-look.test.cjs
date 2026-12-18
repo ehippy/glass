@@ -150,6 +150,29 @@ test('a list keeps its rows inside the box: paged rows, marked rows, and their s
    'words, marks and graphs all read a row\'s centre from one place');
 });
 
+test('a board row gives up its bars and its caption before it gives up its words',()=>{
+ const boxSrc=/function listBox[\s\S]*?\n}\n/.exec(wsrc)[0], sparkSrc=/function rowSpark[\s\S]*?\n}\n/.exec(wsrc)[0];
+ const TILE=+(/const LIST_ROW = \d+, LIST_TALL = \d+, LIST_DETAIL = \d+, LIST_TILE = (\d+)/.exec(wsrc)[1]);
+ const run=(b,d)=>vm.runInNewContext(`const SPARK={from:0.44,to:0.66};${boxSrc}${sparkSrc};({box:listBox(b,d),s:rowSpark(listBox(b,d),true)})`,{b,d,LIST_TILE:TILE});
+ const words={items:[{text:'Renamed image sorting tools',sub:'+408 \u{2212}77',points:[1,4,2]}]},
+   pictures={items:[{text:'Renamed image sorting tools',art:'/uploads/axon/work-glass-1234.jpg'}]};
+ // the whole shelf: everything it asked for
+ assert.equal(JSON.stringify(run({x:0,y:0,w:460,h:300},words).box), JSON.stringify({tile:0,x:0,w:460,spark:true,caps:true}),
+   'a board row across the shelf keeps its bars and its caption');
+ // two cards side by side: the bars go, then the caption; the words get what's left
+ assert.equal(run({x:0,y:0,w:340,h:300},pictures).box.spark,false,'a picture and bars in 340 px is both crammed');
+ assert.equal(run({x:0,y:0,w:340,h:300},pictures).box.caps,true,'and the caption outlives the bars');
+ assert.equal(run({x:0,y:0,w:280,h:300},pictures).box.caps,false,'narrower still, and the caption goes too');
+ assert.equal(run({x:0,y:0,w:280,h:300},pictures).box.tile,TILE,'but never the picture: the box pays for it');
+ assert.ok(/if \(it\.sub && box\.caps\)/.test(wsrc),'and the ink asks, rather than painting over the words');
+ // where a row's own history is drawn: a board row's band sits right of a plain row's, because its
+ // words are a sentence and the number and its caption are a column
+ const wide=run({x:0,y:0,w:460,h:300},words);
+ assert.ok(wide.s.x0>460*0.44&&wide.s.x1<460*0.72,`board bars in ${wide.s.x0}\u{2013}${wide.s.x1}`);
+ assert.ok(wide.s.words>460*0.5,`${wide.s.words} px of words, not the plain row's 44%`);
+ assert.ok(wide.s.number<460*0.32,'and the number and its caption share a column, not half the row');
+});
+
 test('a full-screen board row is as tall as the sheet says, and the last one ends on the glass',()=>{
  const ssrc=read('page/screens.js');
  const bigRows=w=>vm.runInNewContext(`${/function bigRows[\s\S]*?\n}\n/.exec(ssrc)[0]}bigRows(w,L)`,{w,L:{head:214}});

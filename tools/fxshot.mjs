@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const [url, stepsFile, out] = process.argv.slice(2);
 const steps = JSON.parse(readFileSync(stepsFile, 'utf8'));
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+// CHROME points it at another build (Playwright's Chromium, a Canary, a Linux box's chromium);
+// without it, the macOS system Chrome.
+const chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
   '--headless=new', '--remote-debugging-port=9333', '--window-size=432,768', '--no-first-run',
   '--use-angle=metal', '--enable-unsafe-swiftshader', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'fxshot-'))}`, 'about:blank'], {stdio: 'ignore'});
 const sleep = ms => new Promise(r => setTimeout(r, ms));

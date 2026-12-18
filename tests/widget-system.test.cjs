@@ -102,9 +102,11 @@ test('expiry, main-scene suppression, off and countdown completion',()=>{
  assert.equal(countdownText(now+60000,now),'01:00');
  assert.equal(countdownText(now+3600000,now),'1:00:00');
  assert.equal(countdownText(now+23*3600000+59*60000,now),'23:59:00');
- assert.equal(countdownText(now+(6*24+22)*3600000+1800000,now),'6d 22h');   // 166.5 hours
+ assert.equal(countdownText(now+(6*24+22)*3600000+1800000,now),'7d');        // 166.5 hours rounds up
  assert.equal(countdownText(now+7*86400000,now),'7d');
- assert.equal(countdownText(now+18*86400000+23*3600000,now),'18d 23h');
+ assert.equal(countdownText(now+86401000,now),'2d');                          // one second past a day
+ assert.equal(countdownText(now+86400000,now),'1d');                          // exactly a day: still days, not the clock
+ assert.equal(countdownText(now+18*86400000+23*3600000,now),'19d');
  assert.equal(countdownText(now+366*86400000,now),'366d');
 });
 

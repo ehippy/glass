@@ -41,13 +41,21 @@ pub enum Content {
         ends_ms: u64,
         label: String,
     },
-    /// Up to five rows, each with an optional short value and status mark.
+    /// Up to twelve rows, each with an optional kicker over its words, a short value and a status
+    /// mark, and a row's own history or picture beside it.
     List {
         label: String,
         items: Vec<ListItem>,
         /// Small type, rows wrapped, as many as fit (the debug widget): more words, less size.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         dense: bool,
+        /// A caps line under the label: the window the numbers cover, or how old they are
+        /// ("last 7 days", "as of 4m ago"). A read of a feed says how fresh it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        /// How a row's history is drawn: a line (default) or bars, which is how a volume reads.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<Chart>,
     },
     /// Up to five rows, each done or not.
     Checklist {
@@ -67,6 +75,13 @@ pub enum Content {
         points: Vec<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         unit: Option<String>,
+        /// A caps line under the label: the window, or how old the reading is ("last 3 hours").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        /// A line (default) or bars. Bars is for amounts over equal spans, where a flat week of
+        /// nothing reads as zero work rather than as rest.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<Chart>,
     },
     /// A value within a range (default 0 to 100).
     Meter {
@@ -139,8 +154,17 @@ fn now_playing() -> String {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ListItem {
     pub text: String,
+    /// A caps line over the row's words: who a row belongs to ("claude · axon"), so its words get
+    /// the line to themselves. It is a field, not a prefix, because a row split on a dot reads as
+    /// one long thought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kicker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
+    /// A caps line under the value: what the number counts, or the second one
+    /// ("64 pics · 41 s", "+408 −77").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub: Option<String>,
     /// A status mark beside the row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Mark>,
@@ -172,6 +196,14 @@ pub enum Mark {
     Warn,
     Error,
     Idle,
+}
+/// How a series of numbers is drawn. `bars` is for volume: a bar of nothing says none, a point of
+/// nothing says the line ended.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Chart {
+    Line,
+    Bars,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct CheckItem {
@@ -840,6 +872,14 @@ fn validate(c: &mut Content, now: u64) -> Result<(), String> {
             }
         }
     };
+    // A caps line is uppercased here: a page never decides whether a word is uppercase, and a
+    // sender shouldn't have to shout. Trimming to the room it has is `opt`'s business.
+    let caps = |o: &mut Option<String>, n: usize| {
+        opt(o, n);
+        if let Some(s) = o {
+            *s = s.to_uppercase();
+        }
+    };
     let label = match c {
         Content::Stat { value, label, art } => {
             *value = clean(value, 12);
@@ -857,14 +897,28 @@ fn validate(c: &mut Content, now: u64) -> Result<(), String> {
             }
             label
         }
-        Content::List { label, items, dense } => {
+        Content::List { label, items, dense, detail, style: _ } => {
             rows(items.len())?;
+            caps(detail, 32);
+            // A dense list is the debug kind: more rows, smaller, words first. Its rows are lines
+            // of text; a caps line over them or under their numbers is not what it's for.
+            if *dense {
+                for i in items.iter_mut() {
+                    i.kicker = None;
+                    i.sub = None;
+                }
+            }
             for i in items.iter_mut() {
                 // the page cuts a row to the room it has, so a long row (a headline) keeps its words;
                 // a dense row wraps, so it may carry more
                 i.text = clean(&i.text, if *dense { 160 } else { 100 });
+                // a kicker is caps over the row's words, so it is short by design: a machine and an
+                // agent, not a sentence about them
+                caps(&mut i.kicker, 28);
                 // a row's value can be a status with its time ("Working · 31m"), longer than a stat's
                 opt(&mut i.value, 20);
+                // what a value counts is the other caps line, and gets the same room a kicker has
+                caps(&mut i.sub, 28);
                 if i.art.as_ref().is_some_and(|a| !own_art(a)) {
                     i.art = None;
                 }
@@ -895,7 +949,7 @@ fn validate(c: &mut Content, now: u64) -> Result<(), String> {
             opt(detail, 24);
             label
         }
-        Content::Trend { label, points, unit } => {
+        Content::Trend { label, points, unit, detail, style: _ } => {
             if !(2..=48).contains(&points.len()) {
                 return Err("points must have 2 to 48 numbers".into());
             }
@@ -903,6 +957,7 @@ fn validate(c: &mut Content, now: u64) -> Result<(), String> {
                 finite(*p, "every point")?;
             }
             opt(unit, 4);
+            caps(detail, 32);
             label
         }
         Content::Meter { label, value, min, max, unit } => {
@@ -1277,6 +1332,55 @@ mod tests {
         let with_icon = put(json!({"kind":"stat","value":"66°","label":"Inside","icon":"thermometer-half"})).unwrap();
         assert_eq!(serde_json::to_value(&with_icon).unwrap()["icon"], "thermometer-half");
         assert!(put(json!({"kind":"stat","value":"1","label":"x","icon":"https://example.com/i.svg"})).is_err());
+        let _ = std::fs::remove_file(&s.path);
+    }
+    #[test]
+    fn a_boards_rows_carry_who_they_are_and_what_their_numbers_count() {
+        let s = store();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(300, 200, image::Rgb([1, 2, 3]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        s.uploads().put("axon", "lake", png.get_ref(), Some(60)).unwrap();
+        let put = |v: serde_json::Value| s.put("axon", "w", serde_json::from_value(v).unwrap());
+        let board = put(json!({"kind":"list","label":"Agent work","detail":"last 7 days","style":"bars",
+            "items":[{"text":"Rename image sorting tools","kicker":"solcast · mac","value":"2.2M",
+                "sub":"in 1.1M out 15k","state":"running","points":[0,14,38,2],"art":"@lake"},
+                {"text":"Back up memories","value":"14"}]}))
+            .unwrap();
+        let wire = serde_json::to_value(&board).unwrap();
+        // the window the numbers cover, how they're drawn, and each row's own two caps lines — all
+        // uppercased by the server, so the page never has to decide
+        assert_eq!(wire["detail"], "LAST 7 DAYS");
+        assert_eq!(wire["style"], "bars");
+        assert_eq!(wire["items"][0]["kicker"], "SOLCAST · MAC");
+        assert_eq!(wire["items"][0]["sub"], "IN 1.1M OUT 15K");
+        // a row's history and its picture travel together: the page puts the picture where it has
+        // room and the graph where it doesn't, which is its business, not the server's
+        assert_eq!(wire["items"][0]["points"], json!([0.0, 14.0, 38.0, 2.0]));
+        assert!(wire["items"][0]["art"].as_str().unwrap().starts_with("/uploads/"));
+        assert!(wire["items"][1].get("kicker").is_none());
+        // a kicker is short by design; a long one is cut to a kicker, not carried as a sentence
+        let long = put(json!({"kind":"list","label":"Agent work","items":[
+            {"text":"A row","kicker":"a machine name far too long to sit over a row of words"}]}))
+            .unwrap();
+        let kicker = serde_json::to_value(&long).unwrap()["items"][0]["kicker"].as_str().unwrap().to_string();
+        assert!(kicker == kicker.to_uppercase() && kicker.chars().count() <= 28, "{kicker}");
+        // a dense list is words first: its rows are lines, so the caps lines come off
+        let dense = put(json!({"kind":"list","label":"Debug","dense":true,
+            "items":[{"text":"a line","kicker":"hermes","sub":"41 s"}]}))
+            .unwrap();
+        let wire = serde_json::to_value(&dense).unwrap();
+        assert!(wire["items"][0].get("kicker").is_none() && wire["items"][0].get("sub").is_none());
+        // a trend says its window and how it's drawn; anything else is not a chart
+        let t = put(json!({"kind":"trend","label":"Sessions","points":[0,3,11],
+            "detail":"since monday","style":"bars"}))
+            .unwrap();
+        let wire = serde_json::to_value(&t).unwrap();
+        assert_eq!(wire["detail"], "SINCE MONDAY");
+        assert_eq!(wire["style"], "bars");
+        assert!(
+            serde_json::from_value::<Content>(json!({"kind":"trend","label":"x","points":[1,2],"style":"waves"})).is_err());
         let _ = std::fs::remove_file(&s.path);
     }
     #[test]

@@ -36,6 +36,10 @@ function renderBig(){
   const hero = (text, top, size) => `<div class="hero" style="top:${top}px;font-size:${size}px">${esc(text)}</div>`;
   const sub = (text, top) => text ? `<div class="sub" style="top:${top}px">${esc(text)}</div>` : '';
   let html = `<div class="head" style="top:${L.head}px">${esc(String(w.label || w.title || '').toUpperCase())}</div>`;
+  // what the numbers cover, or how old they are: a board read off a feed says which, because a
+  // board that stopped refreshing otherwise looks exactly like a quiet house
+  if (w.detail && (w.kind === 'list' || w.kind === 'trend'))
+    html += `<div class="head" style="top:${L.head + 26}px;opacity:.75">${esc(String(w.detail).toUpperCase())}</div>`;
   if (w.kind === 'stat') html += hero(w.value, 330, 128);
   else if (w.kind === 'countdown') html += hero(GlassWidgets.countdownText(w.ends_ms, Date.now()), 330, 128);
   else if (w.kind === 'progress') html += hero(`${Math.round(w.percent)}%`, 330, 128) + sub(w.detail, 480);
@@ -103,24 +107,31 @@ function renderBig(){
         (g.caption ? sub(g.caption, y + ph + 26) : '');
     }
   }
-  else if (w.kind === 'list' && (w.items || []).some(i => i.art)){
-    // a menu: each row's photo, then its day over its dish ("Fri · Plain Spaghetti"), its time at the right
+  else if (w.kind === 'list' && (w.items || []).some(i => i.art || i.kicker || i.sub)){
+    // A board: who the row belongs to over its words, what its number counts under it, and the
+    // picture the row is about at its left (Eats' week board sends its day over its dish the same
+    // way, only without a field for it, so a text with " · " in it still splits in two).
+    const R = bigRows(w, L);
     const art = a => /^\/(?:art\/[a-f0-9]+|uploads\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+-[a-f0-9]+)\.jpg(?:\?a=[0-9.]+)?$/.test(a || '');
-    const rows = w.items.slice(0, 7).map(i => {
-      const [day, dish] = String(i.text).includes(' \u00B7 ') ? String(i.text).split(' \u00B7 ') : ['', i.text];
-      const pic = art(i.art) ? `<img class="pic" src="${esc(i.art)}" alt="">` : '<span class="pic"></span>';
-      return `<div class="row ${esc(i.state || '')}">${pic}<span class="t">${day ? `<b>${esc(day.toUpperCase())}</b>` : ''}${esc(dish)}</span>${i.value ? `<span class="v">${esc(i.value)}</span>` : ''}</div>`;
+    const rows = w.items.slice(0, R.fit).map(i => {
+      const [day, dish] = !i.kicker && String(i.text).includes(' \u00B7 ') ? String(i.text).split(' \u00B7 ') : ['', String(i.text)];
+      const kick = i.kicker || day, text = i.kicker ? String(i.text) : dish;
+      const pic = R.art ? (art(i.art) ? `<img class="pic" src="${esc(i.art)}" alt="">` : '<span class="pic"></span>') : '';
+      const v = i.value || i.sub
+        ? `<span class="v">${i.value ? esc(i.value) : ''}${i.sub ? `<i>${esc(String(i.sub).toUpperCase())}</i>` : ''}</span>` : '';
+      return `<div class="row ${esc(i.state || '')}">${pic}<span class="t">${kick ? `<b>${esc(String(kick).toUpperCase())}</b>` : ''}${esc(text)}</span>${v}</div>`;
     }).join('');
-    html += `<div class="rows menu" style="left:${L.x}px;top:${L.head + 48}px;width:${L.w}px">${rows}</div>`;
+    html += `<div class="rows ${R.art ? 'menu' : 'board'}${(w.items || []).some(i => Array.isArray(i.points) && i.points.length > 1) ? ' sparks' : ''}" style="left:${L.x}px;top:${R.top}px;width:${L.w}px">${rows}</div>`;
   }
   else if (w.kind === 'list' || w.kind === 'checklist'){
+    const R = bigRows(w, L);
     const rows = (w.items || []).map(i => {
       const state = w.kind === 'checklist' ? (i.ok ? 'done' : 'todo') : (i.state || 'running');
       const dot = w.kind === 'checklist' || i.state || i.source ? `<span class="dot ${esc(state)}"></span>` : '';
       return `<div class="row ${esc(state)}">${dot}<span class="t">${esc(i.text)}</span>${i.value ? `<span class="v">${esc(i.value)}</span>` : ''}</div>`;
     }).join('');
     const sparky = (w.items || []).some(i => Array.isArray(i.points) && i.points.length > 1);
-    html += `<div class="rows${sparky ? ' sparks' : ''}${w.dense ? ' dense' : ''}" style="left:${L.x}px;top:${w.dense ? L.head + 40 : 280}px;width:${L.w}px">${rows}</div>`;
+    html += `<div class="rows${sparky ? ' sparks' : ''}${w.dense ? ' dense' : ''}" style="left:${L.x}px;top:${R.top}px;width:${L.w}px">${rows}</div>`;
   }
   el.innerHTML = html;
   el.classList.add('show');
@@ -154,6 +165,20 @@ function bigRotateNext(ids, prev, now){
   const from = k >= 0 ? k : (prev.id ? prev.i - 1 : -1);
   const i = ((from + 1) % ids.length + ids.length) % ids.length;
   return {id: ids[i], i, at: now};
+}
+
+// where a full-screen list's rows go, and how tall each one is. Plain rows are 48 from 280; a row
+// with a picture of its own gets 96 (the picture is the reason), and one carrying only its caps
+// lines 84, since a caps line over the words and one under the number each need their height. Rows
+// stack without a gap (see pixels.css), so a row takes exactly its height; the words are laid out
+// by the sheet and the graphs are drawn from here, so both ask this one question.
+function bigRows(w, L){
+  const items = w.items || [];
+  const art = items.some(i => i.art), lines = !art && items.some(i => i.kicker || i.sub);
+  const pitch = art ? 96 : lines ? 84 : 48;
+  const top = (pitch === 48 ? (w.dense ? L.head + 40 : 280) : L.head + 48) + (w.kind === 'list' && w.detail ? 30 : 0);
+  // as far down the glass as a row may reach; the pill sits at the top, so the bottom is open
+  return {art, pitch, step: pitch, top, fit: Math.max(1, Math.floor((924 - top) / pitch))};
 }
 
 // ---------- notes: every note, full screen ----------

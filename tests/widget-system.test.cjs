@@ -525,6 +525,14 @@ test('a list in a corner shows one row at a time, by the clock',()=>{
  const hermes={label:'Hermes',mark:'hermes',items:[{text:'Glass review',value:'Done · 6m',state:'ok'},{text:'Patrick\'s note on scenes: when we are working',value:'Working · 5m',state:'running'}]};
  assert.deepEqual(smallForm('list',hermes,0).data,{headline:'Patrick\'s note on scenes: when we are working',caption:'WORKING · 5M · 1/2',source:'hermes',state:'running'});
  assert.equal(smallForm('list',hermes,ROW_MS).data.headline,'Glass review');
+ // a board row brings a name, a number and a title, and a corner holds two of those: the number
+ // over the name, since a title is the one thing a corner was never going to fit
+ const board={label:'Agent work',items:[{text:'Rename image sorting tools',kicker:'solcast · mac',value:'2.2M',state:'running'}]};
+ assert.deepEqual(smallForm('list',board,0).data,
+   {headline:'2.2M',caption:'SOLCAST · MAC',source:'',state:'running'});
+ // with no number its words lead, and the name says whose they are
+ assert.deepEqual(smallForm('list',{label:'Agent work',items:[{text:'Back up memories',kicker:'hermes'}]},0).data,
+   {headline:'Back up memories',caption:'HERMES',source:'',state:'idle'});
 });
 test('a long note asks for the whole shelf; the notes view has the screen to itself',()=>{
  const short=candidates(state({notes:[{id:1,from:'h',level:'notice',title:'Door',body:'Front.'}]}),now).find(w=>w.id==='local/notes');

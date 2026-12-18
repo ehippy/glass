@@ -235,6 +235,28 @@ function widgetBox(geo){
 const boxRowY = (b, k) => b.y + 56 + k * 34;
 // how many 34-px rows a box holds: the last one keeps its tails inside the box's bottom edge
 const boxRowFit = b => Math.max(1, Math.floor((b.h - 68) / 34) + 1);
+// A list's rows are 34 px. A row that carries a kicker over its words, or a picture beside them,
+// needs 48: the caps line and the tile each take a part of the row's own height. A detail line
+// under the label costs the rows a quarter of one. Where a row's words sit, and how many fit.
+const LIST_ROW = 34, LIST_TALL = 48, LIST_DETAIL = 8, LIST_TILE = 36;
+function listRows(b, d){
+  const items = d.items || [];
+  const tall = !d.dense && items.some(it => it.kicker || it.sub || it.art);
+  const off = d.detail ? LIST_DETAIL : 0, rowH = tall ? LIST_TALL : LIST_ROW;
+  // a plain row keeps 12 px under its baseline (the tails of its letters); a board row keeps as
+  // much as its picture hangs below it, which is more
+  const below = tall ? LIST_TILE - 12 : 12;
+  return {tall, rowH, fit: tall ? Math.max(1, Math.floor((b.h - 56 - below - off) / rowH) + 1) : boxRowFit(b),
+    y: k => b.y + 56 + off + k * rowH};
+}
+// The tile a row's picture takes at the left of the box, and what is left of the box for its words.
+// A row with a picture and no room for a graph keeps the picture: a shelf row carries one job, and
+// a sparkline is the one a number can stand in for.
+function listBox(b, d){
+  const tile = !(d.items || []).some(it => it.art) || d.dense ? 0 : LIST_TILE;
+  const gap = tile ? 14 : 0;
+  return {tile, x: b.x + tile + gap, w: b.w - tile - gap, spark: tile ? b.w >= 380 : true};
+}
 // A dense list (the debug widget): small type, each row wrapped to the lines it needs (three at
 // most), as many rows as the box holds. Where each row goes, for its words and its mark alike.
 const DENSE = {top:38, size:13, value:11, line:16, gap:5, indent:13, mark:3.2};
@@ -375,10 +397,16 @@ function boxKey(w, geo){
   // do: a row's words changing (the debug widget's live rows, every second) re-marks nothing
   if (w.kind === 'list' && d.dense && geo)
     return denseRows(measureG, gaugeBox(w, geo), d.items).filter(r => r.it.state).map(r => [r.y, r.it.state, r.it.source]);
-  if (w.kind === 'list') return d.items.map(i => [i.state, i.source, i.points, d.dense ? i.text : null]);
+  if (w.kind === 'list'){
+    // what the swarm draws moves with the rows' marks, their graphs and the room those two need:
+    // a kicker, a second line or a tile changes every row's height and where it starts
+    const tall = !d.dense && d.items.some(i => i.kicker || i.sub || i.art), tile = !d.dense && d.items.some(i => i.art);
+    return [d.style || '', !!d.detail, tall, tile,
+      d.items.map(i => [i.state, i.source, i.points, !!i.kicker, !!i.sub, !!i.art, d.dense ? i.text : null])];
+  }
   if (w.kind === 'checklist') return d.items.map(i => i.ok);
   if (w.kind === 'progress') return Math.round(d.percent);
-  if (w.kind === 'trend') return d.points;
+  if (w.kind === 'trend') return [d.style || '', d.points];
   if (w.kind === 'meter') return [d.value, d.min, d.max];
   if (w.kind === 'forecast') return d.hours.map(h => h.icon);
   if (w.kind === 'gauges') return d.gauges.map(g => [Math.round(g.value), g.state, g.points]);
@@ -398,6 +426,21 @@ function sparkPath(pts, x0, x1, y, h, least = 0){
 function strokeSpark(g, path, width = 2, dot = 3){
   g.lineWidth = width; g.beginPath(); path.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
   const [lx, ly] = path[path.length - 1]; g.beginPath(); g.arc(lx, ly, dot, 0, Math.PI * 2); g.fill();
+}
+// A row's history as bars off one baseline: how a volume reads. A flat week is a flat line, which
+// looks like the series ended; a week of nothing shows as nothing standing up off the baseline.
+function strokeBars(g, pts, x0, x1, y, h){
+  const lo = Math.min(0, ...pts), span = Math.max(Math.max(...pts) - lo, 1), base = y + h / 2;
+  const slot = (x1 - x0) / pts.length, bw = Math.max(1.6, Math.min(6, slot * 0.55));
+  pts.forEach((p, k) => {
+    const up = (p - lo) / span * h, cx = x0 + slot * (k + 0.5);
+    g.fillRect(cx - bw / 2, base - Math.max(1.2, up), bw, Math.max(1.2, up));
+  });
+}
+// A row's history, in whichever of the two its widget asked for.
+function strokeSeries(g, d, pts, x0, x1, y, h, width = 2, dot = 3){
+  if (d && d.style === 'bars') strokeBars(g, pts, x0, x1, y, h);
+  else strokeSpark(g, sparkPath(pts, x0, x1, y, h), width, dot);
 }
 function boxParticles(w, geo, i0, i1){
   const b = gaugeBox(w, geo), d = w.data, n = i1 - i0;
@@ -422,24 +465,25 @@ function boxParticles(w, geo, i0, i1){
   }
   if (w.kind === 'list' || w.kind === 'checklist'){
     // rows the box holds, and only those: nothing of a fuller list goes outside the container
-    const shown = d.items.slice(0, boxRowFit(b));
-    const sparks = shown.filter(it => Array.isArray(it.points) && it.points.length > 1).length;
-    // marks get a slice each; rows with history share what's left for their sparklines
+    const rows = listRows(b, d), box = listBox(b, d), shown = d.items.slice(0, rows.fit);
+    const sparks = box.spark ? shown.filter(it => Array.isArray(it.points) && it.points.length > 1).length : 0;
+    // marks get a slice each; rows with history share what's left for their graphs
     const per = Math.min(sparks ? 90 : 160, Math.floor(n / Math.max(1, shown.length + sparks * 2)));
     shown.forEach((it, k) => {
       const check = w.kind === 'checklist';
       if (!check && !it.state && !it.source) return;     // no status, no mark (a readout's row)
+      const y = rows.y(k) - (rows.tall ? 16 : 0), x = box.x + (box.tile ? 0 : 8);
       const state = check ? (it.ok ? 'running' : 'error') : markFor(it.state);
       const color = check ? (it.ok ? PAL.white : PAL.error) : it.source ? agentColor(it.source, it.state || 'running') : state === 'error' ? PAL.error : PAL.white;
-      draw(g => it.source && !check ? drawAgentGlyph(g, it.source, it.state || 'running', b.x + 8, boxRowY(b, k), 5) : drawAgentMark(g, state, b.x + 8, boxRowY(b, k), 5), i0 + k * per, i0 + (k + 1) * per, color);
+      draw(g => it.source && !check ? drawAgentGlyph(g, it.source, it.state || 'running', x, y, 5) : drawAgentMark(g, state, x, y, 5), i0 + k * per, i0 + (k + 1) * per, color);
     });
     let at = i0 + per * d.items.length;
     if (sparks){
       const each = Math.floor((i1 - at) / sparks);
-      d.items.forEach((it, k) => {
+      d.items.slice(0, rows.fit).forEach((it, k) => {
         if (!(Array.isArray(it.points) && it.points.length > 1)) return;
-        const path = sparkPath(it.points, b.x + b.w * SPARK.from, b.x + b.w * SPARK.to, boxRowY(b, k), SPARK.h);
-        draw(g => strokeSpark(g, path), at, at + each);
+        const x0 = box.x + box.w * SPARK.from, x1 = box.x + box.w * SPARK.to, y = rows.y(k) - (rows.tall ? 11 : 0);
+        draw(g => strokeSeries(g, d, it.points, x0, x1, y, SPARK.h), at, at + each);
         at += each;
       });
     }
@@ -475,6 +519,17 @@ function boxParticles(w, geo, i0, i1){
     return i1;
   }
   if (w.kind === 'trend'){
+    if (d.style === 'bars'){
+      // the same box, filled from its own baseline: bars say how much, a line says how it went
+      const lo = Math.min(0, ...d.points), span = Math.max(Math.max(...d.points) - lo, 1);
+      const top = b.y + 76, bottom = b.y + b.h - 16, slot = b.w / d.points.length;
+      const bw = Math.max(2, Math.min(26, slot * 0.6));
+      draw(g => d.points.forEach((p, k) => {
+        const up = (p - lo) / span * (bottom - top), x = b.x + slot * (k + 0.5);
+        g.fillRect(x - bw / 2, bottom - Math.max(2, up), bw, Math.max(2, up));
+      }), i0, i1);
+      return i1;
+    }
     const path = trendPath(b, d.points), last = path[path.length - 1];
     draw(g => { g.lineWidth = 3; g.beginPath(); path.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
       g.beginPath(); g.arc(last[0], last[1], 6, 0, Math.PI * 2); g.fill(); }, i0, i1);
@@ -858,9 +913,18 @@ function paintBox(g, w, geo, paint){
     return;
   }
   caps(d.label);
+  // what the numbers cover, or how old they are: a read of a feed says which ("last 7 days",
+  // "as of 4m ago"), because a board that stopped refreshing looks exactly like a quiet house
+  if (d.detail && (w.kind === 'list' || w.kind === 'trend')){
+    set('detail', '#7f7f7f');
+    paint(String(d.detail).toUpperCase(), b.x, b.y + 30);
+  }
   // A list of plain rows (headlines, to-dos): a row too long for its line wraps to a second, and
-  // when the rows don't all fit the box it shows them a page at a time (LIST_PAGE_MS each).
-  if (w.kind === 'list' && !d.items.some(it => it.state || it.source || (Array.isArray(it.points) && it.points.length > 1))){
+  // when the rows don't all fit the box it shows them a page at a time (LIST_PAGE_MS each). A row
+  // with a kicker, a second line of its own or a picture is not a plain row: it goes to the marked
+  // path below, which lays rows out around them.
+  if (w.kind === 'list' && !d.items.some(it => it.state || it.source || it.kicker || it.sub || it.art
+    || (Array.isArray(it.points) && it.points.length > 1))){
     const rows = d.items.map(it => {
       let room = b.w, v = null;
       if (it.value){
@@ -900,20 +964,34 @@ function paintBox(g, w, geo, paint){
     return;
   }
   if (w.kind === 'list' || w.kind === 'checklist'){
-    d.items.slice(0, boxRowFit(b)).forEach((it, k) => {
-      const y = boxRowY(b, k);
-      let room = b.w - 24;
+    const rows = listRows(b, d), box = listBox(b, d), tall = rows.tall;
+    d.items.slice(0, rows.fit).forEach((it, k) => {
+      const y = rows.y(k), word = tall ? y + 10 : y, head = tall ? y - 12 : y;
+      let room = box.w - 24;
       if (it.value){
         set('detail', '#b8b8b8', 'right');
-        const v = fitText(g, String(it.value), 'detail', b.w * 0.4, true);
-        paint(v, b.x + b.w, y); room -= g.measureText(v).width + 14;
+        const v = fitText(g, String(it.value), 'detail', box.w * 0.4, true);
+        paint(v, b.x + b.w, head); room -= g.measureText(v).width + 14;
+      }
+      // what the number counts, or the second one: caps under it and dimmer, so the number stays
+      // the thing you read and its meaning the thing you only check when you want it
+      if (it.sub){
+        type(g, 'caps'); g.fillStyle = '#8a8a8a'; g.textAlign = 'right';
+        paint(fitText(g, String(it.sub).toUpperCase(), 'caps', box.w * 0.4, true), b.x + b.w, word);
+      }
+      // a row's own caps line: who it belongs to, over its words, so the words get a line to
+      // themselves instead of spending their first one on a name
+      const indent = w.kind === 'checklist' || it.state || it.source ? 24 : 0;
+      if (it.kicker){
+        type(g, 'caps'); g.fillStyle = '#9a9a9a'; g.textAlign = 'left';
+        paint(fitText(g, String(it.kicker).toUpperCase(), 'caps', room, true), box.x + indent, head);
       }
       // done items and idle agents read as background next to what's working
       set('body', (w.kind === 'checklist' && it.ok) || it.state === 'idle' ? '#7c7c7c' : '#f2f2f2');
-      // a row without a status mark starts at the edge; one with a sparkline keeps left of it
-      const indent = w.kind === 'checklist' || it.state || it.source ? 24 : 0;
-      if (Array.isArray(it.points) && it.points.length > 1) room = Math.min(room, b.w * SPARK.from - 8 - indent);
-      paint(fitText(g, it.text, 'body', room + 24 - indent), b.x + indent, y);
+      // a row without a status mark starts at its box's edge; one with a sparkline keeps left of it
+      const sparky = box.spark && Array.isArray(it.points) && it.points.length > 1;
+      if (sparky) room = Math.min(room, box.w * SPARK.from - 8 - indent);
+      paint(fitText(g, it.text, 'body', room + 24 - indent), box.x + indent, word);
     });
     return;
   }
@@ -1072,6 +1150,16 @@ function syncArt(){
     if (!e.widget?.data?.art) continue;
     const a = npArt(e.widget, widgetGeometry(slot));
     if (a) wanted.set(slot, {...a, src:e.widget.data.art});
+  }
+  // a list row's picture: the tile at its left, the same picture the full-screen board gives it. The
+  // words leave its column out (see listBox), so nothing lands on top of anything.
+  for (const [slot, e] of widgetState.slots){
+    const d = e.widget?.data;
+    if (!d || e.widget.kind !== 'list' || d.dense || !(d.items || []).some(it => it.art)) continue;
+    const b = gaugeBox(e.widget, widgetGeometry(slot)), rows = listRows(b, d);
+    d.items.slice(0, rows.fit).forEach((it, k) => {
+      if (it.art) wanted.set(`${slot}#${k}`, {x:b.x, y:rows.y(k) - LIST_TILE + 12, s:LIST_TILE, src:it.art});
+    });
   }
   for (const [slot, art] of widgetArt){
     if (wanted.has(slot)) continue;

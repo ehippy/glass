@@ -121,12 +121,56 @@ test('the shelf box stops above a bottom corner gauge case, so its rows read ove
 
 test('a list keeps its rows inside the box: paged rows, marked rows, and their swarm alike',()=>{
  assert.match(wsrc,/const ROW = 34, LINE = 22, room = b\.h - 68/,'a paged list rooms its wrapped tail in');
- assert.equal((wsrc.match(/\.slice\(0, boxRowFit\(b\)\)/g)||[]).length,2,
-   'the marked rows are cut the same way for the words and for the swarm');
+ assert.ok((wsrc.match(/\.slice\(0, rows\.fit\)/g)||[]).length>=3,
+   'the words, the marks and the graphs all show the rows the box holds');
+ assert.equal((wsrc.match(/\.slice\(0, boxRowFit\(b\)\)/g)||[]).length,0,
+   'and none of them cuts its rows by the plain geometry on its own');
+ // the row geometry, from the page itself: plain rows are 34 px; a row that carries a kicker, a
+ // second line or a picture of its own is 48; a detail line under the label pushes them all down
+ const listSrc=/const LIST_ROW[\s\S]*?\nfunction listRows[\s\S]*?\n}\n/.exec(wsrc)[0];
+ const [ROW,TALL,DETAIL,TILE]=/const LIST_ROW = (\d+), LIST_TALL = (\d+), LIST_DETAIL = (\d+), LIST_TILE = (\d+)/
+   .exec(listSrc).slice(1,5).map(Number);
+ const listRows=(b,d)=>vm.runInNewContext(`${listSrc};boxRowFit=b=>(${rowFitExpr});listRows(b,d)`,{b,d});
+ const plain={items:[{text:'a'},{text:'b'}]},tall={items:[{text:'a',kicker:'claude · axon'}]},
+   detailed=Object.assign({detail:'last 7 days'},tall);
  for(const h of [100,120,150,200,240]){
-   const lastRow=56+(rowFit({h})-1)*34;
+   const r=listRows({y:0,h},plain);
+   assert.equal(r.fit,rowFit({h}),'a plain list fits the rows it always did');
+   const lastRow=56+(r.fit-1)*ROW;
    assert.ok(lastRow+12<=h,`box height ${h}: last row centre ${lastRow} keeps its tails in`);
+   // a tall row's picture hangs TILE-12 below the row's baseline, where its words sit: the whole
+   // row still ends inside the box, and it never costs more rows than a plain list needs
+   const t=listRows({y:0,h},tall);
+   assert.ok(t.fit<=r.fit,`box height ${h}: tall rows never need more room than plain ones`);
+   assert.ok(56+(t.fit-1)*TALL+TILE-12<=h,`box height ${h}: a board row's picture stays in`);
+   const dd=listRows({y:0,h},detailed);
+   assert.ok(56+DETAIL+(dd.fit-1)*TALL+TILE-12<=h,`box height ${h}: a detail line and the rows under it fit`);
  }
+ assert.ok((wsrc.match(/rows\.y\(k\)/g)||[]).length>=3,
+   'words, marks and graphs all read a row\'s centre from one place');
+});
+
+test('a full-screen board row is as tall as the sheet says, and the last one ends on the glass',()=>{
+ const ssrc=read('page/screens.js');
+ const bigRows=w=>vm.runInNewContext(`${/function bigRows[\s\S]*?\n}\n/.exec(ssrc)[0]}bigRows(w,L)`,{w,L:{head:214}});
+ // the row as the sheet sees it, so the page's arithmetic and the sheet's height can't drift apart
+ const rowEl=cls=>({tag:'div',id:'',cls:['row'],attrs:[],ancestors:[
+   {tag:'div',id:'',cls:['rows'].concat(cls),attrs:[],ancestors:[]},
+   {tag:'div',id:'bigw',cls:[],attrs:[],ancestors:[]},...page]});
+ const height=cls=>parseInt(computed(rowEl(cls)).height,10);
+ const plain={kind:'list',items:[{text:'a'},{text:'b'}]},
+   board={kind:'list',items:[{text:'Rename image sorting tools',kicker:'solcast · mac',value:'2.2M'}]},
+   menu={kind:'list',items:[{text:'Fri · Plain Spaghetti',art:'/art/aabb.jpg'}]};
+ for(const [cls,name,w] of [[[],'plain',plain],[['board'],'board',board],[['menu'],'menu',menu]]){
+   const R=bigRows(w,{head:214});
+   assert.equal(R.pitch,height(cls),`${name} rows: the page's row height and the sheet's agree`);
+   assert.ok(R.top+R.fit*R.pitch<=924,`${name}: ${R.fit} rows from ${R.top} end on the glass`);
+ }
+ const D=bigRows(Object.assign({detail:'last 7 days'},board),{head:214}), B=bigRows(board,{head:214});
+ assert.equal(D.top,B.top+30,'the window a board covers moves its rows down');
+ assert.ok(D.top+D.fit*D.pitch<=924,'and they still end on the glass');
+ // the week board asked for seven rows whatever the glass said, and ran past the bottom of it
+ assert.ok(bigRows(menu,{head:214}).fit<=6,'a week board takes the rows the glass has room for');
 });
 
 test('every widget paints inside a clip of its own place, and its marks inside the box',()=>{

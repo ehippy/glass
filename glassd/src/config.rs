@@ -1033,6 +1033,17 @@ mod tests {
         assert_eq!(Config::parse(&text).unwrap().1, Vec::<String>::new());
     }
 
+    /// A household checkout ships its own config beside this tree, and nothing reads it until the
+    /// mirror boots, where an unknown key is a section silently missing. Same check, that file
+    /// (household.md; only when this build carries a household overlay to check).
+    #[cfg(household)]
+    #[test]
+    fn the_shipped_household_config_has_no_unknown_keys() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../household/glassd.toml"))
+            .expect("household/glassd.toml beside the tree");
+        assert_eq!(Config::parse(&text).unwrap().1, Vec::<String>::new());
+    }
+
     /// One rotation, written down once. The kiosk opens the page turned -90, so a cover that draws
     /// into the panel has to have the panel turned the other way — and the shipped config must not
     /// say the same thing a second time in `[video]`, which is how the two came to disagree

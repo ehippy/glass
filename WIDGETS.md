@@ -24,11 +24,11 @@ competes with the scenes or the corners.
 | Kind | Default | Shelf | Small form |
 | --- | --- | --- | --- |
 | stat, countdown, message | small | (notes: medium, the full note paged) | itself |
-| list | medium | up to 5 rows, status marks, right-aligned values | first row + "+N" |
+| list | medium | up to 5 rows, status marks (in the row's agent's colour when it names one), right-aligned values; a row may carry a caps line over its words and another under its value, its own history (a line, or bars) and its picture | a row at a time, its number over its name |
 | list, `dense` | medium | small type, rows wrapped (up to 3 lines), as many as fit | a row at a time |
 | checklist | medium | up to 5 rows, done or not | "2/3" |
 | progress | small | big percent, detail, a particle bar | percent with a short bar |
-| trend | medium | latest value, range, a particle line | latest value |
+| trend | medium | latest value, range, a particle line or bars, a caps line for the window the numbers cover | latest value |
 | meter | small | value inside a particle arc | value |
 | now_playing | medium | title, artist, a band moving with the room's sound | title |
 | gallery | wide | one uploaded picture at a time, whole, drifting slowly, its caption under it; the next every `seconds` (by the clock) with a crossfade | the picture beside its caption |

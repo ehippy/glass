@@ -141,10 +141,10 @@ corner). Built-in timers still handle alarms; external countdowns show `Done` un
 |---|---|---|
 | `stat` | `value` (12 chars), `label` | small |
 | `countdown` | `ends_ms`, `label` | small |
-| `list` | `label`, `items`: 1–12 × `{text, value?, state?, points?}`; state `ok`, `running`, `warn`, `error`, `idle`; `points`: 2–24 numbers, oldest first, drawn as a sparkline in the row | medium |
+| `list` | `label`, `detail?` (32, a caps line under the label: "last 7 days", "as of 4m ago"), `style?` (`line` default, `bars`), `items`: 1–12 × `{text, kicker?, value?, sub?, state?, source?, points?, art?}`; state `ok`, `running`, `warn`, `error`, `idle`; `source`: whose row ("claude", "hermes") — the mark takes that agent's colour; `points`: 2–24 numbers, oldest first, drawn in the row as a line or bars | medium |
 | `checklist` | `label`, `items`: 1–12 × `{text, ok}` | medium |
 | `progress` | `label`, `percent` 0–100, `detail?` | small |
-| `trend` | `label`, `points`: 2–48 numbers oldest first, `unit?` | medium |
+| `trend` | `label`, `points`: 2–48 numbers oldest first, `unit?`, `detail?` (32, the window or the age), `style?` (`line` default, `bars`) | medium |
 | `meter` | `label`, `value`, `min?` (0), `max?` (100), `unit?` | small |
 | `now_playing` | `title`, `artist?`, `label?` | medium |
 | `gallery` | `label`, `pictures`: 1–12 × `{art, caption?}` (`art` is `"@<name>"`), `seconds?` per picture (8–600, default 20) | wide |
@@ -157,6 +157,19 @@ Add `"icon"` with a [Bootstrap Icons](https://icons.getbootstrap.com) name (`"cp
 `"thermometer-half"`) to put it beside the widget; solid `-fill` variants read best. An unknown name is rejected.
 A `stat`, a list row or a `story` can carry `"art":"@<name>"`, one of your uploaded [pictures](#pictures).
 Prefer a list or checklist over several separate stats; use progress for anything with a finish.
+
+**A row that's part of a board.** A list row can bring two caps lines of its own: `kicker` (28)
+over its words — who the row belongs to, `"solcast · mac"`, `"hermes"` — and `sub` (28) under its
+value — what the number counts, or the second one: `"64 pics · 41 s"`, `"+408 −77"`. Send them in
+whatever case you like; glassd uppercases and trims them. A row with either takes the height its
+lines need, on the shelf and full screen, so its words keep a line to themselves: a row split on a
+dot reads as one long thought, which is why these are fields and not a prefix. `style:"bars"` is
+for volume — a bar of nothing says none, where a flat line looks like the series ended. A row may
+carry `points` and `art` together; the shelf puts the picture at the row's left and leaves the
+graph out when it has no room for both (full screen shows both). A `dense` list is words only and
+drops the two lines. And a row on a narrow shelf gives its lines up in that order — the bars, then
+the `sub` — before it lets anything happen to its words and its `kicker`, so send what you want
+shown whole on the glass you mean: two cards sharing the shelf leaves a row about half its width.
 
 **Earn the space.** The glass is small and the household reads it from across the kitchen:
 

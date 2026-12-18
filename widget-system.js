@@ -64,13 +64,16 @@
       // (2026-12-04). A short reading leads ("22k tokens", named below as "TODAY · 3/4"); a status
       // row (a task and how it's going) or a long one leads with its words, wrapped to the
       // corner's second line, its value below.
+      // A row with a kicker ("solicit · bebop") has a name and a number and a title, and a corner
+      // holds two of those: the number over the name, since the title is the one thing a corner
+      // was never going to fit.
       // What's running or failing comes round first.
       const urgent = i => i.state === 'error' || i.state === 'warn' ? 0 : i.state === 'running' ? 1 : 2;
       const rows = d.items.map((i, k) => [i, k]).sort((a, b) => urgent(a[0]) - urgent(b[0]) || a[1] - b[1]).map(([i]) => i);
       const n = rows.length, k = Math.floor(now / ROW_MS) % n, i = rows[k];
       const where = n > 1 ? ` · ${k + 1}/${n}` : '';
-      const reading = i.value && !i.state && String(i.value).length <= 14 && String(i.text).length <= 16;
-      const caption = reading ? i.text : i.value ? i.value : d.label;
+      const reading = i.value && (!i.state || i.kicker) && (String(i.value).length <= 14 && String(i.text).length <= 16 || i.kicker);
+      const caption = reading ? (i.kicker || i.text) : i.value ? i.value : (i.kicker || d.label);
       return {kind:'message', data:{headline:reading ? String(i.value) : String(i.text),
         caption:String(caption).toUpperCase() + where, source:i.source || d.mark || '', state:i.state || 'idle'}};
     }

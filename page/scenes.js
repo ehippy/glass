@@ -98,17 +98,31 @@ function build(name){
     const stroke = fn => (i0, i1) => { const tc = textCanvas(), g = tc.g; g.strokeStyle = g.fillStyle = '#fff'; g.lineCap = g.lineJoin = 'round'; fn(g); fillFrom(i0, i1, harvest(tc), tc, 0.001); };
     if (w && hasIcon(w.icon)) parts.push([0.04, stroke(g => drawIcon(g, w.icon, L.icon[0], L.icon[1], L.icon[2]))]);
     if (w && w.kind === 'trend' && (w.points || []).length > 1){
-      const t = L.trend, pts = w.points, lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
-      const xy = pts.map((p, k) => [t.x + k / (pts.length - 1) * t.w, t.y + t.h - (p - lo) / span * t.h]), last = xy[xy.length - 1];
-      parts.push([0.30, stroke(g => { g.lineWidth = 4; g.beginPath(); xy.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
-        g.beginPath(); g.arc(last[0], last[1], 9, 0, Math.PI * 2); g.fill(); })]);
+      const t = L.trend, pts = w.points;
+      if (w.style === 'bars'){
+        // the same window, filled from its own baseline: bars say how much, a line says how it went
+        const lo = Math.min(0, ...pts), span = Math.max(Math.max(...pts) - lo, 1), slot = t.w / pts.length;
+        const bw = Math.max(3, Math.min(30, slot * 0.6));
+        parts.push([0.30, stroke(g => pts.forEach((p, k) => {
+          const up = (p - lo) / span * t.h, x = t.x + slot * (k + 0.5);
+          g.fillRect(x - bw / 2, t.y + t.h - Math.max(3, up), bw, Math.max(3, up));
+        }))]);
+      } else {
+        const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
+        const xy = pts.map((p, k) => [t.x + k / (pts.length - 1) * t.w, t.y + t.h - (p - lo) / span * t.h]), last = xy[xy.length - 1];
+        parts.push([0.30, stroke(g => { g.lineWidth = 4; g.beginPath(); xy.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+          g.beginPath(); g.arc(last[0], last[1], 9, 0, Math.PI * 2); g.fill(); })]);
+      }
     }
-    // a list's rows with history: their sparklines, beside the words (rows are 48 px from 280)
+    // a list's rows with history: their graphs, beside the words (see bigRows for where the rows are)
     if (w && w.kind === 'list'){
-      w.items.forEach((it, k) => {
+      const R = bigRows(w, L), x0 = L.x + L.w * (R.art ? 0.5 : 0.45), x1 = L.x + L.w * 0.74;
+      w.items.slice(0, R.fit).forEach((it, k) => {
         if (!(Array.isArray(it.points) && it.points.length > 1)) return;
-        const path = sparkPath(it.points, L.x + L.w * 0.45, L.x + L.w * 0.72, 280 + k * 48 + 24, 26);
-        parts.push([0.05, stroke(g => strokeSpark(g, path, 3, 4))]);
+        // a plain row's graph sits where it always has, its band's top 24 below the row; a board
+        // row is tall enough that the graph centres on it instead
+        const top = R.pitch === 48 ? R.top + k * R.step + 24 : R.top + k * R.step + R.pitch / 2 - 13;
+        parts.push([0.05, stroke(g => strokeSeries(g, w, it.points, x0, x1, top, 26, 3, 4))]);
       });
     }
     if (w && w.kind === 'meter'){

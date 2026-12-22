@@ -238,11 +238,11 @@ void main(){
     float seed = fract(id*0.618034);
     float t0 = uTime;
     float breath = uInhale;
-    vec3 heart = vec3(0.0,-0.311,-0.198);
+    vec3 heart = vec3(0.0,-0.377,-0.264);
     if (part == 7.0){
       int joint = int(tg.y);
       tg = (uBones[joint]*vec4(tg.x,fract(tg.y),tg.z,1.0)).xyz;
-      radiance = 0.76+0.24*cos(tg.y*20.0+t0*2.5);
+      radiance = (joint%18 < 2 ? 0.86 : 1.36)+0.24*cos(tg.y*20.0+t0*2.5);
     } else if (part == 6.0){
       // Braided streams climb from the heart, curl over the crown and
       // shed sparks. Adjacent samples agree on the path at every time.
@@ -253,8 +253,8 @@ void main(){
       float r = (0.33+0.052*sin(wave)+0.025*think)*arc;
       float dust = tg.z*(1.0+14.0*pow(seed,8.0));
       tg = vec3(side*(0.069+r+0.025*sin(wave*3.0)*arc)+dust,
-                -0.31+1.19*s+0.052*sin(wave*2.0)*arc,
-                -0.198+0.37*arc*cos(wave)+dust);
+                -0.377+1.257*s+0.052*sin(wave*2.0)*arc,
+                -0.264+0.37*arc*cos(wave)+dust);
       float spark = pow(max(0.0,cos(9.0*s-2.6*t0+lane)),12.0);
       radiance = arc*smoothstep(0.0,0.15,s)*(0.39+spark*2.8+think*0.6+voice*(1.0-s));
     } else if (part == 4.0){
@@ -296,7 +296,7 @@ void main(){
         // Grazing light moves across the cheek opposite the turn.
         radiance *= 1.0+1.3*smoothstep(0.034,0.105,tg.x*uHead.x);
       } else if (part == 2.0){
-        float ribs = 1.0-smoothstep(0.10,0.46,abs(tg.y+0.41));
+        float ribs = 1.0-smoothstep(0.10,0.46,abs(tg.y+0.55));
         tg.x *= 1.0+0.036*breath*ribs;
         tg.z -= ribs*(0.029*breath+0.026*listen);
         radiance *= 1.0+0.42*ribs*(0.5+0.5*breath);
@@ -327,7 +327,7 @@ void main(){
     tg.y += (0.012+0.016*trunk)*breath;
     tg.x += 0.025*sin(t0*0.89)*trunk;
     // Pull the camera back to keep the hands and elbows in frame.
-    tg = (tg+vec3(0.0,0.088,0.0))*0.86;
+    tg = (tg+vec3(0.0,0.167,0.0))*0.855;
     // Stagger the release from a rotating shell. The face resolves first.
     if (uGhost.w < 1.0){
       float start = 0.32*seed+(part == 0.0 || part == 5.0 ? 0.0 : 0.18);

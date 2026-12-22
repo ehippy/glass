@@ -141,7 +141,7 @@ function stepLift(dt){
 }
 const hashStr = str => { let h = 2166136261; for (const ch of str) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 // where she is: the center, or the small dock at the bottom while a scene is full screen
-function herPoint(){ return cur === 'ghost' ? [0,-0.21] : stage.dock && cur !== 'off' ? [0, -0.78] : [0, 0]; }
+function herPoint(){ return cur === 'ghost' ? [0,0.28] : stage.dock && cur !== 'off' ? [0, -0.78] : [0, 0]; }
 // where an agent is: a fixed direction per name, at the edge of the screen
 function edgePoint(name){
   const a = hashStr(String(name).toLowerCase()) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);

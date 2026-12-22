@@ -30,13 +30,8 @@ precision highp float;
 precision highp int;
 uniform sampler2D uPos, uVel, uTarget;
 uniform int uTexW;
-uniform vec4 uGhost; // listen, think, voice, assembly
-uniform mat4 uBones[36];
-uniform vec4 uMouth;
-uniform vec4 uExpression; // eye target, brow height, cheek lift, chest turn
-uniform float uInhale;
-uniform vec4 uHead;  // yaw, pitch, roll, blink
-uniform float uDt, uTime, uTrans, uSpring, uDamp, uTurb, uBurst, uJit, uAngle, uPulse, uStarStart;
+${portraitTransform}
+uniform float uDt, uTrans, uSpring, uDamp, uTurb, uBurst, uJit, uAngle, uPulse, uStarStart;
 uniform vec4 uKick;   // glitch pop: center xy, radius, strength (strength 0 = none)
 uniform float uBreath;        // 0..1 slow shared swell
 uniform float uSnap, uBlast;  // snap transition: collapse to a point while uSnap > 0, then a one-frame outward blast
@@ -61,7 +56,6 @@ layout(location=0) out vec4 oPos;
 layout(location=1) out vec4 oVel;
 
 ${FLOW}
-vec2 turnGhost(vec2 p, float a){ float c = cos(a), s = sin(a); return mat2(c,s,-s,c)*p; }
 vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z); }
 
 void main(){
@@ -234,103 +228,39 @@ void main(){
   bool portrait = colorIdx >= 32.0;
   if (portrait){
     float part = floor((colorIdx-32.0)/64.0);
-    float listen = uGhost.x, think = uGhost.y, voice = uGhost.z;
+    float think = uGhost.y, voice = uGhost.z;
     float seed = fract(id*0.618034);
     float t0 = uTime;
-    float breath = uInhale;
-    vec3 heart = vec3(0.0,-0.377,-0.264);
-    if (part == 7.0){
-      int joint = int(tg.y);
-      tg = (uBones[joint]*vec4(tg.x,fract(tg.y),tg.z,1.0)).xyz;
-      radiance = (joint%18 < 2 ? 0.86 : 1.36)+0.24*cos(tg.y*20.0+t0*2.5);
-    } else if (part == 6.0){
-      // Braided streams climb from the heart, curl over the crown and
-      // shed sparks. Adjacent samples agree on the path at every time.
+    vec3 crown = vec3(0.0,0.346,0.165);
+    if (part == 6.0){
+      // Gold threads spiral up past the hairline.
       float lane = tg.y, s = fract(tg.x+t0*(0.074+lane*0.003));
       float side = mod(lane,2.0)*2.0-1.0;
       float arc = sin(s*3.141593);
       float wave = s*7.0-t0*0.9+lane*0.18;
       float r = (0.33+0.052*sin(wave)+0.025*think)*arc;
       float dust = tg.z*(1.0+14.0*pow(seed,8.0));
-      tg = vec3(side*(0.069+r+0.025*sin(wave*3.0)*arc)+dust,
-                -0.377+1.257*s+0.052*sin(wave*2.0)*arc,
+      tg = vec3(side*(0.13+r+0.025*sin(wave*3.0)*arc)+dust,
+                -0.82+1.69*s+0.052*sin(wave*2.0)*arc,
                 -0.264+0.37*arc*cos(wave)+dust);
       float spark = pow(max(0.0,cos(9.0*s-2.6*t0+lane)),12.0);
       radiance = arc*smoothstep(0.0,0.15,s)*(0.39+spark*2.8+think*0.6+voice*(1.0-s));
     } else if (part == 4.0){
-      vec2 d = tg.xy-heart.xy;
-      float a = atan(d.y,d.x);
+      vec2 d = tg.xy-crown.xy;
+      float a = atan(d.x,d.y);
       float band = texture(uAudio,vec2(abs(a)/3.141593,(uAudioRow+1.5)*0.25)).r;
-      float pulse = (0.5+0.28*band)*voice+0.18*listen;
-      tg.xy += d*(pulse+0.09*sin(a*3.0+t0*2.0)+0.045*sin(7.0*a-3.0*t0));
-      tg.z += 0.024*sin(2.0*a+t0);
-      radiance = 0.74+0.9*voice+1.7*pow(max(0.0,cos(a-t0*2.2)),10.0);
+      tg.xy += d*(0.012*sin(a*5.0+t0)+0.032*voice*band);
+      radiance = 0.75+voice+1.8*pow(max(0.0,cos(a*3.0-t0)),16.0);
     } else {
-      float head = smoothstep(-0.24,0.06,tg.y);
-      if (part == 0.0 || part == 5.0){
-        float eye = 1.0-smoothstep(0.035,0.064,abs(abs(tg.x)-0.104));
-        float lid = eye*(1.0-smoothstep(0.013,0.039,abs(tg.y-0.337)));
-        tg.y += (0.337-tg.y)*uHead.w*lid;
-        if (part == 5.0){
-          tg.x += uExpression.x;
-          tg.y += (0.005*think-0.003*listen)*(1.0-uHead.w);
-          radiance = 1.42*(1.0-uHead.w);
-        }
-        float brow = eye*(1.0-smoothstep(0.0,0.045,abs(tg.y-0.394)));
-        tg.y += brow*(0.027*uExpression.y+0.011*think*sign(tg.x));
-        float cheek = 1.0-smoothstep(0.012,0.107,length(vec2(abs(tg.x)-0.13,tg.y-0.239)));
-        tg.y += cheek*0.019*uExpression.z;
-        tg.z -= cheek*0.015*uExpression.z;
-        radiance *= 1.0+0.36*cheek*uExpression.z;
-        float jaw = (1.0-smoothstep(0.098,0.119,tg.y))*(1.0-smoothstep(0.06,0.19,abs(tg.x)));
-        float lips = 1.0-smoothstep(0.017,0.059,length(vec2(tg.x*0.54,tg.y-0.11)));
-        tg.x *= 1.0+lips*(0.18*uMouth.z-0.31*uMouth.y);
-        tg.y += lips*(0.11-tg.y)*uMouth.w*0.78;
-        // Mandible hinges behind the lips, rotating the chin down and back.
-        vec2 hinge = vec2(0.22,0.0);
-        tg.yz = hinge+turnGhost(tg.yz-hinge,-0.22*uMouth.x*jaw);
-        tg.z += 0.003*uMouth.x*jaw-0.023*lips*uMouth.y;
-        float smile = (1.0-smoothstep(0.0,0.063,length(vec2(abs(tg.x)-0.078,tg.y-0.11))));
-        tg.y += smile*(0.004+0.023*uExpression.z);
-        tg.x += smile*sign(tg.x)*0.008*uExpression.z;
-        // Grazing light moves across the cheek opposite the turn.
-        radiance *= 1.0+1.3*smoothstep(0.034,0.105,tg.x*uHead.x);
-      } else if (part == 2.0){
-        float ribs = 1.0-smoothstep(0.10,0.46,abs(tg.y+0.55));
-        tg.x *= 1.0+0.036*breath*ribs;
-        tg.z -= ribs*(0.029*breath+0.026*listen);
-        radiance *= 1.0+0.42*ribs*(0.5+0.5*breath);
-      } else if (part == 1.0 || part == 3.0){
-        float loose = smoothstep(0.0,1.0,0.48-tg.y);
-        float wave = 6.0*tg.y+tg.z*7.0+t0*1.45;
-        tg.x += loose*(0.104*sin(wave)+0.044*sin(wave*2.1+t0)+0.06*think*sign(tg.x));
-        tg.z += loose*0.11*cos(wave);
-        if (part == 3.0){
-          tg += (0.22+0.34*think)*flow(vec3(id*0.014,tg.xy),t0*0.48);
-          tg.y += 0.12*sin(t0+seed*6.28);
-        }
-        radiance = 0.83+1.6*pow(max(0.0,cos(tg.y*8.0-t0*2.3+tg.z*6.0)),8.0);
-      }
-      // Pivot about the base of the skull, blending down the neck.
-      tg.y -= 0.13;
-      tg = rotY(tg,uHead.x*head);
-      tg.yz = turnGhost(tg.yz,uHead.y*head);
-      tg.xy = turnGhost(tg.xy,uHead.z*head);
-      tg.y += 0.13;
-      tg.x += head*0.022*sin(0.91*t0);
-      tg.z -= head*0.057*listen;
-      float wave = length(tg-heart)*11.0-4.8*t0;
-      radiance *= 1.0+1.9*voice*pow(max(0.0,cos(wave)),6.0);
+      float head = smoothstep(-0.086,0.008,tg.y);
+      float scatter = pow(seed,6.0);
+      tg = place(tg,head,part==1.0);
+      tg += scatter*0.23*flow(vec3(id*0.002,tg.xy),uTime*0.56);
+      radiance = (0.82+1.3*scatter)* (0.82+0.38*sin(tg.y*16.0-uTime*2.3));
     }
-    float trunk = (part == 6.0 ? 0.0 : 1.0-smoothstep(-0.25,0.18,tg.y));
-    tg = rotY(tg,uExpression.w*trunk);
-    tg.y += (0.012+0.016*trunk)*breath;
-    tg.x += 0.025*sin(t0*0.89)*trunk;
-    // Pull the camera back to keep the hands and elbows in frame.
-    tg = (tg+vec3(0.0,0.167,0.0))*0.855;
     // Stagger the release from a rotating shell. The face resolves first.
     if (uGhost.w < 1.0){
-      float start = 0.32*seed+(part == 0.0 || part == 5.0 ? 0.0 : 0.18);
+      float start = 0.32*seed+(part == 0.0 ? 0.0 : 0.18);
       float f0 = smoothstep(start,start+0.50,uGhost.w);
       float lane = floor(fract(id*0.13785)*5.0);
       float a = (lane+seed)*1.256637+t0*1.25+f0*4.7;
@@ -383,8 +313,8 @@ void main(){
   p += v * uDt;
   // the scope ring tracks its target almost directly; a spring would low-pass the waveform away
   if (scope && settle > 0.95 && !snap){ p = mix(p, tg, 0.6); v *= 0.5; }
-  // Track fast lid and mouth movements more closely than the hair.
-  if (portrait && settle > 0.95 && (colorIdx < 96.0 || (colorIdx >= 352.0 && colorIdx < 416.0))){
+  // Keep the dust close to the face during head turns.
+  if (portrait && settle > 0.95 && colorIdx < 96.0){
     p = mix(p,tg,1.0-exp(-uDt*28.0));
     v *= 0.48;
   }
@@ -449,7 +379,7 @@ void main(){
   }
   vec4 V = texelFetch(uVel, c, 0);
   if (P.w >= 32.0){
-    if (P.w >= 416.0 && P.w < 480.0) vC = mix(vC,vec3(1.0,0.66,0.32),0.68);
+    if ((P.w >= 288.0 && P.w < 352.0) || P.w >= 416.0) vC = mix(vC,vec3(1.0,0.66,0.32),0.68);
     vC *= V.w;
   }
   vec3 v = V.xyz;

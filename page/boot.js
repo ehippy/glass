@@ -53,7 +53,7 @@ const canvas = document.getElementById('c');
 const hud = document.getElementById('hud');
 function fail(msg){ const e = document.getElementById('err'); e.style.display = 'flex'; e.textContent = msg; throw new Error(msg); }
 
-const gl = canvas.getContext('webgl2', {antialias:false, alpha:false, depth:false, stencil:false, powerPreference:'high-performance'});
+const gl = canvas.getContext('webgl2', {antialias:false, alpha:false, depth:true, stencil:false, powerPreference:'high-performance'});
 if (!gl) fail('WebGL2 is not available in this browser.');
 let simInternal;
 if (gl.getExtension('EXT_color_buffer_float')) simInternal = gl.RGBA32F;

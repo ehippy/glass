@@ -34,12 +34,12 @@ function ghostPortrait(){
   ghostExit = ghostPrevious = null;
   const sample = ghostSurface();
   for (let i = 0; i < SCENE_END; i++){
-    const p = rnd()*1.36, side = rnd()<0.5 ? -1 : 1;
+    const p = rnd()*1.55, side = rnd()<0.5 ? -1 : 1;
     let x,y,z,light,part = 0;
-    if (p >= 1.126){
+    if (p >= 1.21){
       // Cylinder coordinates, local to each arm, palm and finger bone.
       const q = rnd();
-      const bone = (side>0 ? 18 : 0)+(q<0.4 ? Math.floor(rnd()*2) : q<0.62 ? 2 : 3+Math.floor(15*rnd()));
+      const bone = (side>0 ? 18 : 0)+(q<0.3 ? Math.floor(rnd()*2) : q<0.56 ? 2 : 3+Math.floor(15*rnd()));
       const angle = rnd()*2*Math.PI, u = rnd();
       const radius = bone%18===2 ? 0.69+0.34*Math.sin(2.5*u) : 1.04-0.24*u;
       buf[i*4] = Math.cos(angle)*radius;
@@ -93,7 +93,7 @@ function ghostPortrait(){
       // A small echo of the voice ring suspended over her sternum.
       part = 4;
       const a = rnd()*2*Math.PI, r = 2.21+gauss()*(rnd()<0.86 ? 0.085 : 0.44);
-      x = r*Math.cos(a); y = -17+r*Math.sin(a); z = 6+gauss()*0.24;
+      x = r*Math.cos(a); y = -19+r*Math.sin(a); z = 8+gauss()*0.24;
       light = 0.6+1.25*Math.pow(Math.cos(a+0.74),8);
     } else if (p < 0.784){
       // Six fine streamlines. Store path coordinates in the target texture.
@@ -106,17 +106,20 @@ function ghostPortrait(){
       part = 2;
       const t = rnd(), a = (rnd()-0.5)*Math.PI;
       const s = Math.sin(a), c = Math.cos(a);
-      const shoulder = 1/(1+Math.exp(34*(0.295-t)));
-      const rib = Math.exp(-((t-0.59)**2)/0.062);
-      const waist = Math.max(0,t-0.7)/0.3;
-      const width = 3.7+shoulder*(10.7-3.5*waist-1.7*rib);
+      const shoulder = 1/(1+Math.exp(43*(0.232-t)));
+      const rib = Math.exp(-((t-0.545)**2)/0.062);
+      const waist = Math.max(0,t-0.72)/0.28;
+      const width = 4.1+shoulder*(12.9-4.2*waist-0.65*rib);
       x = width*s;
-      y = -7-27*t-1.9*s*s*shoulder;
-      z = (3.3+shoulder*(2.6+2.1*rib))*c-2.7+shoulder*1.2;
-      const collar = Math.exp(-((t-0.328+0.048*Math.abs(s))**2)*2700);
+      y = -7-34*t-1.9*s*s*shoulder;
+      z = (3.3+shoulder*(3.2+3.6*rib))*c-2.7+shoulder*1.2;
+      // Paired curves across the front of the mantle, below the collar.
+      const arc = Math.exp(-((t-0.56-0.084*Math.cos(6.5*(Math.abs(s)-0.42)))**2)*1100);
+      z += rib*c*(1.6-2.2*Math.exp(-s*s*19));
+      const collar = Math.exp(-((t-0.26+0.038*Math.abs(s))**2)*2700);
       const fold = Math.cos(40*Math.abs(s)+22*t+2*Math.sin(t*9));
       z += 0.46*collar+0.22*fold*shoulder;
-      light = (0.49+0.56*Math.max(0,-s)+0.32*shoulder+1.45*collar+
+      light = (0.49+0.56*Math.max(0,-s)+0.39*shoulder+0.92*arc+1.45*collar+
                0.6*shoulder*Math.pow(Math.max(0,fold),5))*(1-waist);
       if (y>-9.5) light *= 0.12;
       if (rnd()<0.35*waist) part = 3;

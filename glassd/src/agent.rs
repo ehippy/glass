@@ -17,7 +17,8 @@ use crate::weather;
 /// Page scenes a tool may show, with the name the model sees.
 /// (No camera look: the page's old "feed" scene was a fake camera frame, and offering it had her
 /// show that when asked to use the camera. describe_camera is the camera.)
-const SCENES: [(&str, &str); 3] = [("now_playing", "now_playing"), ("clock", "clock"), ("orb", "idle")];
+const SCENES: [(&str, &str); 4] =
+    [("ghost", "ghost"), ("now_playing", "now_playing"), ("clock", "clock"), ("orb", "idle")];
 pub const SHOW_SECONDS: f64 = 15.0;
 
 /// Appended to every system prompt so the model knows it can act, and doesn't pretend to. The
@@ -39,7 +40,7 @@ pub const TOOL_RULES: &str = "You act through tools. Whenever the user asks you 
     a change worked, and before answering when Patrick says he sees something you don't know about; never argue \
     about the screen, and never claim something is showing unless a tool result or get_screen says so. \
     Full screen fills the glass (full screen, main screen, main view, or front and center): \
-    show_widget, show_picture, show_look (your built-in looks: orb, clock), or the video tool's full_screen; dismiss_screen clears it. \
+    show_widget, show_picture, show_look (your built-in looks: orb, clock, ghost), or the video tool's full_screen; dismiss_screen clears it. \
     The resting screen has places for widgets, all configure_widget's slot: the four corners; the shelf low \
     on the glass, whole (whole-shelf) or in halves (left-shelf, right-shelf); and the center, the tall place \
     over the shelf (center). The clock rests in the center, or the music while it plays, until a \
@@ -348,7 +349,7 @@ fn core_specs() -> Value {
             "parameters":{"type":"object","properties":{}}
         }},
         {"type":"function","function":{
-            "name":"dismiss_screen", "description":"Dismiss the current information screen and return to the normal conversation/ambient display. Use for clear the screen, close this view, or back to normal.",
+            "name":"dismiss_screen", "description":"Dismiss the current information screen (including dismiss the ghost while ghost is showing) and return to the normal conversation/ambient display. Use for clear the screen, close this view, or back to normal.",
             "parameters":{"type":"object","properties":{}}
         }},
         {"type":"function","function":{
@@ -406,7 +407,7 @@ fn core_specs() -> Value {
         }},
         {"type": "function", "function": {
             "name": "show_look",
-            "description": "Show one of your own built-in looks full screen (the orb, the clock, now playing...) until dismissed or replaced. These are looks, not scenes: a scene means one of Patrick's saved scenes (morning, technical...), which are run_saved_scene. Never one to acknowledge a request (no listening or speaking look).",
+            "description": "Show one of your own built-in looks full screen (ghost for summon the ghost or show yourself, the orb, the clock, now playing) until dismissed or replaced. These are looks, not scenes: a scene means one of Patrick's saved scenes (morning, technical...), which are run_saved_scene. Never one to acknowledge a request (no listening or speaking look).",
             "parameters": {"type": "object", "properties": {
                 "scene": {"type": "string", "enum": scenes},
                 "seconds": {"type": "number", "description": "Only set if the user explicitly requests a timed preview; otherwise the information stays on screen."}
@@ -2439,6 +2440,23 @@ mod tests {
         assert_eq!(match_rule(&rules, &w("ok go to sleep now")).and_then(|r| r.mode), Some(Mode::Ambient));
         assert!(match_rule(&rules, &w("turn off the porch light when it gets dark")).is_none());
         assert!(match_rule(&rules, &w("returns off")).is_none());
+    }
+
+    #[test]
+    fn ghost_commands_are_exact_and_dismissal_is_scoped() {
+        let rules: Rules = toml::from_str(include_str!("../rules.toml")).unwrap();
+        for said in ["summon the ghost", "show yourself"] {
+            let rule = match_rule(&rules.rules, &w(said)).unwrap();
+            assert_eq!(rule.tool.as_deref(), Some("show_look"));
+            assert_eq!(rule.args, Some(json!({"scene":"ghost"})));
+            assert!(rule.when_shown.is_none());
+        }
+        for said in ["dismiss the ghost", "dismiss her"] {
+            let rule = match_rule(&rules.rules, &w(said)).unwrap();
+            assert_eq!(rule.tool.as_deref(), Some("dismiss_screen"));
+            assert_eq!(rule.when_shown.as_deref(), Some("ghost"));
+        }
+        assert!(match_rule(&rules.rules, &w("tell me how to summon the ghost")).is_none());
     }
 
     #[test]

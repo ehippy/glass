@@ -22,6 +22,20 @@ A smart mirror whose face is a swarm of GPU particles.
   (`node tools/fxshot.mjs <url> tools/fx-steps.json <outdir>` walks through every effect below).
 
 
+## Ghost portrait
+
+Say **“summon the ghost”** or **“show yourself”** after the wake word.
+While she’s visible, **“dismiss the ghost”** or **“dismiss her”** folds her back into the orb.
+
+Open [the standalone portrait](pixels.html?scene=ghost&live=0&kiosk=1&glitch=0)
+or press **9** in the demo. Offline, her 18-second loop simulates a conversation. The regular demo loop stays unchanged. On a connected
+display, send `{"t":"show","scene":"ghost"}` through `/api/display`. She turns
+forward while listening and looks aside while thinking. The eyes move first,
+then the head and shoulders. The rib cage expands with each breath. A
+36-bone rig animates both arms and hands. The jaw follows voice level, and
+caption timing approximates lip shapes. The portrait uses a local copy of the
+[MediaPipe canonical face mesh](page/face-mesh.js) ([Apache 2.0](page/face-LICENSE.txt)).
+
 ## What the swarm shows
 
 Besides one element per state (orb listening, spinning ring thinking, voice ring speaking):

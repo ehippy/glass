@@ -37,6 +37,10 @@ function refreshStage(){
   const dim = stage.preset && !stage.overlay ? 1 - Math.min(1, Math.max(0.08, Number(stage.preset.brightness) || 1)) : 0;
   const shade = document.getElementById('sceneDim');
   if (shade.style.opacity !== String(dim)) shade.style.opacity = String(dim);
+  // Let her fold back into the orb on dismissal. A new request or
+  // screen-off always takes the stage immediately.
+  if (cur === 'ghost' && ghostExit !== null && sceneT < ghostExit &&
+      next !== 'off' && !stage.content && !stage.overlay && !stage.preset) return;
   if (live.on && next !== cur) setScene(next);
 }
 // what a state looks like right now: resting with a timer running shows the countdown, not the clock
@@ -202,16 +206,18 @@ function handleLive(m){
     if (m.scene === 'widget_catalog') moveCatalog(m.catalog_action);
     if (m.scene === 'timer' && m.done) fxBell();
   } else if (m.t === 'dismiss_screen'){
+    if (cur === 'ghost' && ghostExit === null) ghostExit = sceneT+1.4;
     clearCameraPreview();
     stage.dismiss(); refreshStage(); webShow({url:null});
   } else if (m.t === 'glitch'){ glitch(m.kind || undefined); }
   else if (m.t === 'heard'){ live.caption = '> ' + m.text; ccHeard(m.text); fxWords(m.text); }
   else if (m.t === 'hearing'){ ccHearing(m.text); }
   else if (m.t === 'say'){
+    ghostSpeech(m.text,m.ms,performance.now());
     live.caption = m.text; ccSay(m.text, m.ms);
     if (/\b(hee|hehe|haha|ha|hah)\b/i.test(m.text)) wobble = 1;     // a laugh bounces the ring
   }
-  else if (m.t === 'say_cut'){ ccCut(); collapse = 1; }   // talked over: her ring falls in on itself
+  else if (m.t === 'say_cut'){ ghostLine = null; ccCut(); collapse = 1; }   // talked over: her ring falls in on itself
   else if (m.t === 'abilities'){ abilities = {wake: m.wake || 'mirror', tips: !!m.tips, examples: m.examples || []}; }
   else if (m.t === 'relay'){
     if (m.phase === 'delivered' || m.phase === 'sent') hint(`Ask ${say(`what did ${titleCase(m.agent)} say?`)}`);

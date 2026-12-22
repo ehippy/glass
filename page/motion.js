@@ -5,12 +5,13 @@
 // ---------- scene sequencing and per-scene physics ----------
 // listen -> think -> (snap) answer, the way a real request would flow
 const SEQ = ['idle', 'listen', 'think', 'clock', 'listen', 'think', 'weather', 'ambient'];
-const DUR = {idle: 5.5, listen: 2.8, think: 2.8, speak: 4.0, clock: 5.5, video: 6.5, ambient: 6.0, off: 4.0,
+const DUR = {ghost: 22, idle: 5.5, listen: 2.8, think: 2.8, speak: 4.0, clock: 5.5, video: 6.5, ambient: 6.0, off: 4.0,
              weather: 8.0, timer: 6.0};
 // scenes that show the time and need rebuilding when the minute changes
 const CLOCKED = new Set(['idle', 'clock', 'ambient']);
 const SNAP_TIME = 0.5;
 const PHYS = {
+  ghost: {rot:0, spring:44, damp:10, turb:0.003, jit:0.001, burst:1.6},
   idle:   {rot: 0.22, spring: 14, damp: 5.0, turb: 0.12, jit: 0.014, burst: 3.0},
   listen: {rot: 0.70, spring: 18, damp: 5.5, turb: 0.20, jit: 0.020, burst: 2.5},
   think:  {rot: 0.00, spring: 16, damp: 5.0, turb: 0.06, jit: 0.004, burst: 2.5, bright: 0.6},
@@ -67,7 +68,7 @@ const G = {quivT: 0, quivA: 0, flickT: 0, next: 2 + rnd() * 3,
 // a deliberate one-frame push at (x, y): radius, strength (negative pulls inward)
 function kick(x, y, r, strength){ G.pending = [x, y, r, strength]; }
 // A picture asked for full screen is shown as it is: no shiver, pop or flicker over it.
-const calmScene = () => cur === 'picture';
+const calmScene = () => cur === 'picture' || cur === 'ghost';
 function glitch(kind){
   if (calmScene()) return;
   if (!kind){
@@ -140,7 +141,7 @@ function stepLift(dt){
 }
 const hashStr = str => { let h = 2166136261; for (const ch of str) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
 // where she is: the center, or the small dock at the bottom while a scene is full screen
-function herPoint(){ return stage.dock && cur !== 'off' ? [0, -0.78] : [0, 0]; }
+function herPoint(){ return cur === 'ghost' ? [0,-0.21] : stage.dock && cur !== 'off' ? [0, -0.78] : [0, 0]; }
 // where an agent is: a fixed direction per name, at the edge of the screen
 function edgePoint(name){
   const a = hashStr(String(name).toLowerCase()) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
@@ -308,6 +309,10 @@ addEventListener('keydown', e => {
   if (catalogPanel.contains(e.target)) return;
   if (e.code === 'Space' || e.key === 'ArrowRight'){ next(); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') goIdx(si - 1);
+  else if (e.key === '9'){
+    if (live.on) stage.show({scene:'ghost'},performance.now());
+    setScene('ghost');
+  }
   else if (e.key === 'a') auto = !auto;
   else if (e.key === 'g') glitch();
   else if (/^[0-9]$/.test(e.key)) goIdx((+e.key + 9) % 10);

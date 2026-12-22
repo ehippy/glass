@@ -1,3 +1,17 @@
+[[rule]]
+match = ["summon the ghost", "summon her", "show the ghost", "show yourself"]
+exact = true
+tool = "show_look"
+args = { scene = "ghost" }
+chirp_on_success = true
+
+[[rule]]
+match = ["dismiss the ghost", "dismiss her", "hide the ghost", "hide yourself"]
+when_shown = "ghost"
+exact = true
+tool = "dismiss_screen"
+chirp_on_success = true
+
 # ---- a sender's picture: "stop casting" ends somebody else's session, and must not be read as
 # "stop the video" (the mirror's own) or "turn off" (the mirror itself). Both words belong to
 # whoever is holding the glass, so they are checked before either of those.

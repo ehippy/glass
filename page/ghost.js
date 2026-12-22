@@ -34,21 +34,8 @@ function ghostPortrait(){
   ghostExit = ghostPrevious = null;
   const sample = ghostSurface();
   for (let i = 0; i < SCENE_END; i++){
-    const p = rnd()*1.55, side = rnd()<0.5 ? -1 : 1;
+    const p = rnd()*1.39, side = rnd()<0.5 ? -1 : 1;
     let x,y,z,light,part = 0;
-    if (p >= 1.21){
-      // Cylinder coordinates, local to each arm, palm and finger bone.
-      const q = rnd();
-      const bone = (side>0 ? 18 : 0)+(q<0.3 ? Math.floor(rnd()*2) : q<0.56 ? 2 : 3+Math.floor(15*rnd()));
-      const angle = rnd()*2*Math.PI, u = rnd();
-      const radius = bone%18===2 ? 0.69+0.34*Math.sin(2.5*u) : 1.04-0.24*u;
-      buf[i*4] = Math.cos(angle)*radius;
-      buf[i*4+1] = bone+u*0.9999;
-      buf[i*4+2] = Math.sin(angle)*radius;
-      const shade = (bone%18<2 ? 6 : 10)+Math.round(17*Math.max(0,-Math.sin(angle)));
-      buf[i*4+3] = 16*(32+64*7+shade);
-      continue;
-    }
     if (p < 0.42){
       [x,y,z,light] = sample();
       // Hollow out the brows and the line between the lips.
@@ -75,54 +62,56 @@ function ghostPortrait(){
         x = side*3.13-0.08+gauss()*0.065; y = 2.71+gauss()*0.05;
         z = 3.95; light = 1.18; part = 5;
       }
-    } else if (p < 0.697){
+    } else if (p < 0.827){
       // Locks start at an off-centre part, arc over the temples and
       // separate into long, windblown filaments.
       part = 1;
-      const strand = Math.floor(rnd()*42), phase = strand*2.4;
+      const strand = Math.floor(rnd()*63), phase = strand*2.4;
       const t = rnd(), fall = Math.max(0,t-0.29)/0.71;
       const a = Math.min(t/0.29,1)*Math.PI/2;
       const width = 8.65+1.35*Math.sin(phase);
       x = -1.8*Math.cos(a)+side*(width*Math.sin(a)+fall*(4+3*Math.cos(phase)+2*Math.sin(9*t+phase)));
-      y = 2+Math.cos(a)*(8+1.2*Math.sin(phase))-fall*(26+9*Math.sin(phase));
+      y = 2+Math.cos(a)*(8+1.2*Math.sin(phase))-fall*(34+8*Math.sin(phase));
       z = 2.8+3*Math.cos(phase)+fall*4*Math.sin(phase);
-      light = (0.60+2.45*Math.pow(Math.abs(Math.sin(strand*7)),12))*(1-0.66*fall);
+      light = (0.83+2.65*Math.pow(Math.abs(Math.sin(strand*7)),12))*(1-0.34*fall);
       if (rnd()<0.19) part = 3;
       x += gauss()*0.065; y += gauss()*0.08;
-    } else if (p < 0.729){
-      // A small echo of the voice ring suspended over her sternum.
+    } else if (p < 0.881){
+      // A broken aureole behind the hair, brightest at the crown.
       part = 4;
-      const a = rnd()*2*Math.PI, r = 2.21+gauss()*(rnd()<0.86 ? 0.085 : 0.44);
-      x = r*Math.cos(a); y = -19+r*Math.sin(a); z = 8+gauss()*0.24;
-      light = 0.6+1.25*Math.pow(Math.cos(a+0.74),8);
-    } else if (p < 0.784){
+      const a = (rnd()-0.5)*4.3, outer = rnd()<0.26;
+      const r = (outer ? 15.6 : 14.7)+gauss()*(rnd()<0.8 ? 0.055 : 0.51);
+      x = r*Math.sin(a); y = 1.4+r*Math.cos(a); z = -5;
+      light = (outer ? 0.72 : 1.92)*Math.max(0,Math.cos(a*0.73))**0.65;
+    } else if (p < 0.921){
       // Six fine streamlines. Store path coordinates in the target texture.
       part = 6;
       x = rnd(); y = Math.floor(rnd()*6); z = gauss()*0.003;
       light = 0.6+1.4*rnd();
     } else {
-      // A high-neck mantle fitted to the rib cage. The collar and the
-      // folds sweeping down from the shoulders follow the same surface.
+      // Sample one continuous relief from throat to waist. The veil
+      // follows the surface, with long folds pooling below the bust.
       part = 2;
-      const t = rnd(), a = (rnd()-0.5)*Math.PI;
-      const s = Math.sin(a), c = Math.cos(a);
-      const shoulder = 1/(1+Math.exp(43*(0.232-t)));
-      const rib = Math.exp(-((t-0.545)**2)/0.062);
-      const waist = Math.max(0,t-0.72)/0.28;
-      const width = 4.1+shoulder*(12.9-4.2*waist-0.65*rib);
+      const t = rnd(), shoulder = 1/(1+Math.exp(38*(0.239-t)));
+      const width = 3.77+shoulder*(12.6-5.7*Math.max(0,t-0.36));
+      const s = 2*rnd()-1;
       x = width*s;
-      y = -7-34*t-1.9*s*s*shoulder;
-      z = (3.3+shoulder*(3.2+3.6*rib))*c-2.7+shoulder*1.2;
-      // Paired curves across the front of the mantle, below the collar.
-      const arc = Math.exp(-((t-0.56-0.084*Math.cos(6.5*(Math.abs(s)-0.42)))**2)*1100);
-      z += rib*c*(1.6-2.2*Math.exp(-s*s*19));
-      const collar = Math.exp(-((t-0.26+0.038*Math.abs(s))**2)*2700);
-      const fold = Math.cos(40*Math.abs(s)+22*t+2*Math.sin(t*9));
-      z += 0.46*collar+0.22*fold*shoulder;
-      light = (0.49+0.56*Math.max(0,-s)+0.39*shoulder+0.92*arc+1.45*collar+
-               0.6*shoulder*Math.pow(Math.max(0,fold),5))*(1-waist);
-      if (y>-9.5) light *= 0.12;
-      if (rnd()<0.35*waist) part = 3;
+      y = -7-33*t-3.2*s*s*shoulder;
+      const c = Math.sqrt(1-s*s);
+      const u = (Math.abs(x)-6.22)/5.82;
+      const v = (y+24.4)/(y < -24.4 ? 5.1 : 7.5);
+      const d = u*u+v*v, volume = Math.exp(-0.83*d*d);
+      const slope = 3.32*d*volume;
+      const nx = Math.sign(x)*u*slope+0.42*s, ny = v*slope;
+      const diffuse = Math.max(0,(0.49+0.86*ny-0.27*nx)/Math.hypot(1,nx,ny));
+      const clavicle = Math.exp(-((y+15.7-1.6*Math.sin(3*Math.abs(s)))**2)*3);
+      const drape = Math.cos(3.1*(y-0.54*Math.abs(x)+2.3*volume));
+      const fade = Math.min(1,Math.max(0,(y+39)/9));
+      z = (3.8+3.4*shoulder)*c-2.5+5.75*volume+0.18*drape+0.42*clavicle;
+      light = (0.24+1.85*diffuse**2+0.74*clavicle+0.22*Math.abs(s)**8)*fade;
+      if (y < -23) light += 0.54*Math.max(0,drape)**6*fade;
+      if (y > -9.5) light *= 0.1;
+      if (rnd()>fade) part = 3;
     }
     // Flag zero, extended palette: 64 levels of light per moving part.
     const shade = Math.max(0,Math.min(63,Math.round(light*20)));

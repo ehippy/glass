@@ -18,7 +18,7 @@ test('ghost builds a finite portrait without writing into the effects pool', () 
     assert.equal(buf[i]%16,0);
     parts.add(Math.floor((buf[i]/16-32)/64));
   }
-  assert.deepEqual(parts,new Set([0,1,2,3,4,5,6,7]));
+  assert.deepEqual(parts,new Set([0,1,2,3,4,5,6]));
 });
 
 test('ghost performance loops only offline and tracks live speech and dismissal', () => {
@@ -36,7 +36,7 @@ test('ghost performance loops only offline and tracks live speech and dismissal'
   assert.equal(pose(24,'ambient',0,false).phase,0);
 });
 
-test('the eyes lead the chest and all 36 arm and hand bones stay finite', () => {
+test('the eyes lead the chest and expressions stay finite throughout the performance', () => {
   const context = vm.createContext({});
   for (const name of ['ghost-rig','ghost']){
     vm.runInContext(fs.readFileSync(require.resolve('../page/'+name+'.js'),'utf8'),context);
@@ -48,10 +48,7 @@ test('the eyes lead the chest and all 36 arm and hand bones stay finite', () => 
   for (let frame=0; frame<540; frame++){
     const t = frame/30;
     const pose = context.ghostStep(t,1/30,'ambient',0,true);
-    const bones = context.ghostArms(t,pose);
-    assert.equal(bones.length,36*16);
-    assert(bones.every(Number.isFinite));
-    for(let i=15;i<bones.length;i+=16) assert.equal(bones[i],1);
+    assert(Object.values(pose).every(Number.isFinite));
   }
   context.ghostSpeech('boo',400,1000);
   assert.equal(context.ghostMouth(1000,0.8,false)[0],0);

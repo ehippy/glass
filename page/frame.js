@@ -297,7 +297,6 @@ function tick(now){
   f1(pUpd, 'uSpring', P.spring); f1(pUpd, 'uDamp', P.damp); f1(pUpd, 'uTurb', turb);
   if (cur === 'ghost'){
     const pose = ghostStep(sceneT, dt, stage.state, A?.lvl ?? 0, !live.on);
-    gl.uniformMatrix4fv(L(pUpd,'uBones[0]'),false,ghostArms(sceneT,pose));
     gl.uniform4fv(L(pUpd,'uMouth'),ghostMouth(live.on ? performance.now() : sceneT*1000,pose.voice,!live.on));
     f4(pUpd, 'uGhost', pose.listen, pose.think, pose.voice, pose.phase);
     f4(pUpd, 'uExpression', pose.gaze, pose.brow, pose.smile, pose.chest);

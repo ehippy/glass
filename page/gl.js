@@ -31,7 +31,6 @@ precision highp int;
 uniform sampler2D uPos, uVel, uTarget;
 uniform int uTexW;
 uniform vec4 uGhost; // listen, think, voice, assembly
-uniform mat4 uBones[36];
 uniform vec4 uMouth;
 uniform vec4 uExpression; // eye target, brow height, cheek lift, chest turn
 uniform float uInhale;
@@ -238,33 +237,26 @@ void main(){
     float seed = fract(id*0.618034);
     float t0 = uTime;
     float breath = uInhale;
-    vec3 heart = vec3(0.0,-0.377,-0.264);
-    if (part == 7.0){
-      int joint = int(tg.y);
-      tg = (uBones[joint]*vec4(tg.x,fract(tg.y),tg.z,1.0)).xyz;
-      radiance = (joint%18 < 2 ? 0.86 : 1.36)+0.24*cos(tg.y*20.0+t0*2.5);
-    } else if (part == 6.0){
-      // Braided streams climb from the heart, curl over the crown and
-      // shed sparks. Adjacent samples agree on the path at every time.
+    vec3 crown = vec3(0.0,0.2962,0.165);
+    if (part == 6.0){
+      // Gold threads spiral up past the hairline.
       float lane = tg.y, s = fract(tg.x+t0*(0.074+lane*0.003));
       float side = mod(lane,2.0)*2.0-1.0;
       float arc = sin(s*3.141593);
       float wave = s*7.0-t0*0.9+lane*0.18;
       float r = (0.33+0.052*sin(wave)+0.025*think)*arc;
       float dust = tg.z*(1.0+14.0*pow(seed,8.0));
-      tg = vec3(side*(0.069+r+0.025*sin(wave*3.0)*arc)+dust,
-                -0.377+1.257*s+0.052*sin(wave*2.0)*arc,
+      tg = vec3(side*(0.13+r+0.025*sin(wave*3.0)*arc)+dust,
+                -0.82+1.69*s+0.052*sin(wave*2.0)*arc,
                 -0.264+0.37*arc*cos(wave)+dust);
       float spark = pow(max(0.0,cos(9.0*s-2.6*t0+lane)),12.0);
       radiance = arc*smoothstep(0.0,0.15,s)*(0.39+spark*2.8+think*0.6+voice*(1.0-s));
     } else if (part == 4.0){
-      vec2 d = tg.xy-heart.xy;
-      float a = atan(d.y,d.x);
+      vec2 d = tg.xy-crown.xy;
+      float a = atan(d.x,d.y);
       float band = texture(uAudio,vec2(abs(a)/3.141593,(uAudioRow+1.5)*0.25)).r;
-      float pulse = (0.5+0.28*band)*voice+0.18*listen;
-      tg.xy += d*(pulse+0.09*sin(a*3.0+t0*2.0)+0.045*sin(7.0*a-3.0*t0));
-      tg.z += 0.024*sin(2.0*a+t0);
-      radiance = 0.74+0.9*voice+1.7*pow(max(0.0,cos(a-t0*2.2)),10.0);
+      tg.xy += d*(0.012*sin(a*5.0+t0)+0.032*voice*band);
+      radiance = 0.75+voice+1.8*pow(max(0.0,cos(a*3.0-t0)),16.0);
     } else {
       float head = smoothstep(-0.24,0.06,tg.y);
       if (part == 0.0 || part == 5.0){
@@ -303,7 +295,7 @@ void main(){
       } else if (part == 1.0 || part == 3.0){
         float loose = smoothstep(0.0,1.0,0.48-tg.y);
         float wave = 6.0*tg.y+tg.z*7.0+t0*1.45;
-        tg.x += loose*(0.104*sin(wave)+0.044*sin(wave*2.1+t0)+0.06*think*sign(tg.x));
+        tg.x += loose*(0.075*sin(wave)+0.028*sin(wave*2.1+t0)+0.06*think*sign(tg.x));
         tg.z += loose*0.11*cos(wave);
         if (part == 3.0){
           tg += (0.22+0.34*think)*flow(vec3(id*0.014,tg.xy),t0*0.48);
@@ -319,7 +311,7 @@ void main(){
       tg.y += 0.13;
       tg.x += head*0.022*sin(0.91*t0);
       tg.z -= head*0.057*listen;
-      float wave = length(tg-heart)*11.0-4.8*t0;
+      float wave = length(tg-crown)*11.0-4.8*t0;
       radiance *= 1.0+1.9*voice*pow(max(0.0,cos(wave)),6.0);
     }
     float trunk = (part == 6.0 ? 0.0 : 1.0-smoothstep(-0.25,0.18,tg.y));
@@ -449,7 +441,7 @@ void main(){
   }
   vec4 V = texelFetch(uVel, c, 0);
   if (P.w >= 32.0){
-    if (P.w >= 416.0 && P.w < 480.0) vC = mix(vC,vec3(1.0,0.66,0.32),0.68);
+    if ((P.w >= 288.0 && P.w < 352.0) || P.w >= 416.0) vC = mix(vC,vec3(1.0,0.66,0.32),0.68);
     vC *= V.w;
   }
   vec3 v = V.xyz;

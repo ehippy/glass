@@ -26,7 +26,7 @@ function withGestureRow(list){
     ? {...w, items:[...rows, ...w.items]} : w) : list;
 }
 function activeWidgets(){
-  if (cur === 'widget_layout' || cur === 'weather_week' || cur === 'wiki' || cur === 'picture' || cur === 'widget_catalog') return [];
+  if (cur === 'ghost' || cur === 'widget_layout' || cur === 'weather_week' || cur === 'wiki' || cur === 'picture' || cur === 'widget_catalog') return [];
   const now = Date.now();
   const preset = stage.overlay ? null : stage.preset;
   const chosen = widgetScheduler.select(GlassWidgets.candidates(widgetInputs(cur, preset), now), now, preset ? [] : widgetRotations);
@@ -1249,7 +1249,7 @@ function stepNowPlaying(t){
 }
 let dockState = null;
 function syncConversationDock(force = false){
-  const state = typeof stage !== 'undefined' && stage.dock && cur !== 'off' ? stage.state : null;
+  const state = typeof stage !== 'undefined' && stage.dock && cur !== 'off' && cur !== 'ghost' ? stage.state : null;
   if (!force && dockState === state) return false;
   dockState = state;
   ccPlace();

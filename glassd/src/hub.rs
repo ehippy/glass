@@ -220,6 +220,7 @@ impl Hub {
             "weather_week" => "the seven-day forecast",
             "wiki" => "a Wikipedia reference card",
             "picture" => "a picture, full screen",
+            "ghost" => "the ghost portrait",
             "listen" => "the listening orb",
             "think" => "the thinking ring",
             "speak" => "the speaking ring",

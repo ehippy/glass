@@ -45,7 +45,9 @@ function nightFactor(){
 function build(name){
   const a = aspect;
   stars();
-  if (name === 'idle'){
+  if (name === 'ghost'){
+    ghostPortrait();
+  } else if (name === 'idle'){
     const tc = textCanvas(); cornerClock(tc); const pts = harvest(tc);
     plan([
       [0.05, (i0, i1) => fillFrom(i0, i1, pts, tc, 0.0015)],

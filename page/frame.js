@@ -170,7 +170,7 @@ function tick(now){
   const dt = Math.min(dtReal, 1 / 30);
   if (cur === 'widget_catalog') stepCatalog(now, dtReal);
   stepLift(dt);
-  tAll += dt; sceneT += dt; transT += dt;
+  tAll += dt; sceneT += cur === 'ghost' ? dtReal : dt; transT += dt;
   const P = PHYS[cur];
   rotNow += (P.rot - rotNow) * Math.min(1, dt * 2.5); angle += rotNow * dt;
   const orb = cur === 'listen' || cur === 'speak';
@@ -295,6 +295,15 @@ function tick(now){
   // bass stirs the flow, treble adds shimmer; crisp text scales both way down in the shader
   const turb = P.turb * (1 + (A ? A.bass * 1.8 : 0)) * (0.6 + 0.4 * night), jit = P.jit * (1 + (A ? A.treb * 1.5 : 0));
   f1(pUpd, 'uSpring', P.spring); f1(pUpd, 'uDamp', P.damp); f1(pUpd, 'uTurb', turb);
+  if (cur === 'ghost'){
+    const pose = ghostStep(sceneT, dt, stage.state, A?.lvl ?? 0, !live.on);
+    gl.uniformMatrix4fv(L(pUpd,'uBones[0]'),false,ghostArms(sceneT,pose));
+    gl.uniform4fv(L(pUpd,'uMouth'),ghostMouth(live.on ? performance.now() : sceneT*1000,pose.voice,!live.on));
+    f4(pUpd, 'uGhost', pose.listen, pose.think, pose.voice, pose.phase);
+    f4(pUpd, 'uExpression', pose.gaze, pose.brow, pose.smile, pose.chest);
+    f1(pUpd, 'uInhale', pose.inhale);
+    f4(pUpd, 'uHead', pose.yaw, pose.pitch, pose.tilt, pose.blink);
+  }
   f1(pUpd, 'uBurst', P.burst); f1(pUpd, 'uJit', jit); f1(pUpd, 'uAngle', angle); f1(pUpd, 'uPulse', pulse);
   f1(pUpd, 'uStarStart', END);
   f4(pUpd, 'uKick', G.kick[0], G.kick[1], G.kick[2], G.kick[3]);

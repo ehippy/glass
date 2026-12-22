@@ -8,5 +8,8 @@ try {
   if (s > 0 && s < SEQ.length){ si = s; cur = SEQ[si]; }
 } catch (e) {}
 
+if (Q.get('scene') === 'ghost'){
+  cur = 'ghost'; auto = false;
+}
 resize();
 requestAnimationFrame(frame);

@@ -33,8 +33,9 @@ display, send `{"t":"show","scene":"ghost"}` through `/api/display`. She turns
 forward while listening and looks aside while thinking. The eyes move first,
 then the head and shoulders. The rib cage expands with each breath. A fine
 golden halo responds to speech. The jaw follows voice level, and
-caption timing approximates lip shapes. The portrait uses a local copy of the
-[MediaPipe canonical face mesh](page/face-mesh.js) ([Apache 2.0](page/face-LICENSE.txt)).
+caption timing approximates lip shapes. The [CC0 MakeHuman character](tools/portrait/README.md)
+uses six facial controls, a skinned head and torso, and a separate hair mesh.
+The particles follow the same model as the shaded portrait.
 
 ## What the swarm shows
 

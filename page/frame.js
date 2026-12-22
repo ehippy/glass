@@ -295,13 +295,11 @@ function tick(now){
   // bass stirs the flow, treble adds shimmer; crisp text scales both way down in the shader
   const turb = P.turb * (1 + (A ? A.bass * 1.8 : 0)) * (0.6 + 0.4 * night), jit = P.jit * (1 + (A ? A.treb * 1.5 : 0));
   f1(pUpd, 'uSpring', P.spring); f1(pUpd, 'uDamp', P.damp); f1(pUpd, 'uTurb', turb);
+  let pose, mouth;
   if (cur === 'ghost'){
-    const pose = ghostStep(sceneT, dt, stage.state, A?.lvl ?? 0, !live.on);
-    gl.uniform4fv(L(pUpd,'uMouth'),ghostMouth(live.on ? performance.now() : sceneT*1000,pose.voice,!live.on));
-    f4(pUpd, 'uGhost', pose.listen, pose.think, pose.voice, pose.phase);
-    f4(pUpd, 'uExpression', pose.gaze, pose.brow, pose.smile, pose.chest);
-    f1(pUpd, 'uInhale', pose.inhale);
-    f4(pUpd, 'uHead', pose.yaw, pose.pitch, pose.tilt, pose.blink);
+    pose = ghostStep(sceneT, dt, stage.state, A?.lvl ?? 0, !live.on);
+    mouth = ghostMouth(live.on ? performance.now() : sceneT*1000,pose.voice,!live.on);
+    portraitUniforms(pUpd,pose,mouth);
   }
   f1(pUpd, 'uBurst', P.burst); f1(pUpd, 'uJit', jit); f1(pUpd, 'uAngle', angle); f1(pUpd, 'uPulse', pulse);
   f1(pUpd, 'uStarStart', END);
@@ -329,7 +327,7 @@ function tick(now){
   // more, as splats, into a quarter-size buffer that is blurred and laid over them. (The old glow,
   // still here to compare against, drew everything into a full-size copy, shrank that, and copied
   // it to the screen: every pixel written twice a frame.)
-  const sceneGlow = bloomOn && perf.opts.glow === 'scene';
+  const sceneGlow = !pose && bloomOn && perf.opts.glow === 'scene';
   // the video glassd plays in the page: full screen in its scene, else in its widget's place
   const vr = videoRect();
   vidAmt += ((vr ? 1 : 0) - vidAmt) * Math.min(1, dt * 2.5);
@@ -356,6 +354,7 @@ function tick(now){
       bindTex(5, videoTex, pFeed, 'uVideo');
       tri();
     }
+    if (pose && !splat) drawPortrait(pose,mouth);
     gl.useProgram(pPts);
     if (vidOn){ bindTex(5, videoTex, pPts, 'uVideo'); f4(pPts, 'uVidRect', vr[0], vr[1], vr[2], vr[3]); }
     f1(pPts, 'uVidOn', vidOn ? 1 : 0);

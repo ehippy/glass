@@ -539,7 +539,12 @@ say = "I'm here."
 
 # Plain commands with no say: she chirps instead of answering.
 [[rule]]
-match = ["go to sleep", "stop listening", "stop listen", "that's all", "never mind"]
+match = ["go to sleep", "stop listening", "stop listen"]
+mode = "ambient"
+
+[[rule]]
+match = ["that's all", "never mind"]
+exact = true
 mode = "ambient"
 
 # "Stop talking" ends what she's saying and the conversation: never her volume. The model once took

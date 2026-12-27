@@ -1034,3 +1034,16 @@ tools = ["cast"]
 [[case]]
 say = "Albedo, is anyone mirroring right now?"
 route = "rule: who is casting"
+
+[[case]]
+say = "That's all."
+route = "rule: that's all"
+[[case]]
+say = "Never mind."
+route = "rule: that's all"
+[[case]]
+say = "Well, that's all broken."
+route = "model"
+[[case]]
+say = "Never mind the noise."
+route = "model"

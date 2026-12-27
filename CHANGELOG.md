@@ -10,6 +10,10 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-27
+
+- The mirror only takes "that's all" and "never mind" as sleep commands when you say them on their own
+
 ## 2026-12-15
 
 - A phone's last picture no longer stays stuck on the glass after you stop mirroring

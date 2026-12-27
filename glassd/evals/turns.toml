@@ -1036,6 +1036,11 @@ say = "Albedo, is anyone mirroring right now?"
 route = "rule: who is casting"
 
 [[case]]
+say = "Tell me another joke about music."
+route = "model"
+tools = []
+
+[[case]]
 say = "That's all."
 route = "rule: that's all"
 [[case]]

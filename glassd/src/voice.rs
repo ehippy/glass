@@ -2082,15 +2082,15 @@ pub async fn agent_loop(
     let called = |names: &[&str]| log.iter().any(|t| names.contains(&t["name"].as_str().unwrap_or_default()));
     let wants_soul = agent::SOUL_HINTS.iter().any(|h| said.contains(h)) && !called(&["update_soul"]);
     let wants_memory = may_remember && agent::MEMORY_HINTS.iter().any(|h| said.contains(h)) && !called(&agent::MEMORY_TOOLS);
-    let wants_action = agent::action_hints().iter().any(|h| said.contains(h.as_str())) && log.is_empty();
     // a question ("why did it stop?") gets her answer as is; only an ask can be falsely "done"
     let asked = said.trim_end().ends_with('?')
         && !["can you", "could you", "will you", "would you", "please"].iter().any(|w| said.contains(w));
+    let wants_action = agent::action_hints().iter().any(|h| said.contains(h.as_str())) && log.is_empty();
     let mut nudged = false;
     if wants_soul || wants_memory || wants_action {
         nudged = true;
         let mut nudge = String::from("(note from the system, not the user) You replied without calling a tool. ");
-        if wants_action && !asked && false_done(&held, &said) {
+        if wants_action && !asked && false_done(&held, &said) && !says_nothing_was_needed(held.trim(), &said) {
             nudge += "You told the user it's done, but nothing happened: only a tool can do it. Call the tool that does what they asked now. ";
         } else if wants_action {
             nudge += "If the user asked you to do something (show something, change your mode or captions, a timer, the weather, or widgets including pinning and hiding), call that tool now. ";
@@ -2178,7 +2178,7 @@ fn held_reply(held: &str, log: &[Value], asked_for: &str) -> String {
     if !log.is_empty() {
         return if held.is_empty() { "Done.".into() } else { held.into() };
     }
-    if false_done(held, asked_for) {
+    if false_done(held, asked_for) && !says_nothing_was_needed(held, asked_for) {
         return NOTHING_CHANGED.into();
     }
     held.into()
@@ -2201,13 +2201,96 @@ fn false_done(reply: &str, asked_for: &str) -> bool {
     })
 }
 
+/// An answer that needs no tool because nothing was asked of one: she refused, she asked which one
+/// he means, or they are trading talk she can finish with her voice (a joke, a thank-you, "me too").
+/// A command verb anywhere in his words rules it out, and a claim that something happened rules it
+/// out at the caller — the safeguard from 2026-12-04 is only dropped for turns with nothing to do.
+fn nothing_to_do(reply: &str, said: &str) -> bool {
+    // a reply that claims something happened is corrected whatever else it contains: "Hidden. You
+    // won't see it again.", "Removed. I couldn't find any others." and "I've moved it, but I can't
+    // make it bigger." all say the act ran, which is exactly what the 2026-12-04 safeguard is for
+    if claims_done(reply) {
+        return false;
+    }
+    let low = reply.to_lowercase().replace('\u{2019}', "'");
+    let r = low.trim();
+    if r.is_empty() {
+        return false;
+    }
+    // she refused, and said why. A bare "sorry" is not a refusal: "Sorry, let me close that",
+    // "Sorry, I will close it" and "Sorry about that, here you go" all promise the thing itself.
+    let inability = ["can't", "cannot", "couldn't", "unable", "don't know", "do not know"]
+        .iter()
+        .any(|w| r.contains(w));
+    let promises_to_act = ["let me", "i will", "i'll ", "here you go", "here's ", "i am ", "i'm "]
+        .iter()
+        .any(|w| r.contains(w))
+        || words(reply).any(|w| w.ends_with("ing"))
+        || r.contains(" now");
+    if inability && !promises_to_act {
+        return true;
+    }
+    // she came back with nothing but a clarifying question ("Which song?"). A question tacked on
+    // after an announcement ("Playing some jazz. Want it louder?") is not that.
+    let bare = r.ends_with('?') && !r.contains(". ") && !r.contains("! ");
+    let first = r.split_whitespace().next().unwrap_or("");
+    if bare
+        && (["what", "who", "where", "when", "which", "how", "why"]
+            .iter()
+            .any(|w| first.starts_with(w))
+            || r.contains("which "))
+    {
+        return true;
+    }
+    // a joke is content, not an action: "tell me another joke about music". Any claim was already
+    // answered above, so "I've got a good one." keeps its retry like any other unbacked done.
+    // a joke is content she speaks, not an action she skipped. Matched as a request addressed to
+    // her, because "add a joke to my to-do list", "make the joke widget bigger", "write down this
+    // joke" and "tell Hermes a joke" are all commands.
+    let toks: Vec<String> = words(said).collect();
+    let first = toks.first().map(String::as_str).unwrap_or("");
+    let asking_her = ["tell", "say", "give", "got", "have", "know", "hear", "want"].contains(&first);
+    let about_a_joke = toks.iter().any(|w| w == "joke" || w == "jokes");
+    let for_someone_else = toks.iter().any(|w| {
+        ["hermes", "lucy", "axon", "list", "notes", "note", "widget", "video", "photo"]
+            .contains(&w.as_str())
+    });
+    if asking_her && about_a_joke && !for_someone_else && !mentions_command(said) {
+        return true;
+    }
+    // the whole utterance is a courtesy or a greeting, with nothing left once it is stripped
+    const COURTESY: [&str; 13] = [
+        "thank", "thanks", "you", "please", "hi", "hello", "hey", "ok", "okay", "good", "morning", "evening",
+        "albedo",
+    ];
+    words(said).all(|w| COURTESY.contains(&w.as_str()))
+}
+
+/// Her reply says there was nothing to carry out: she refused for a stated reason, answered with a
+/// question of her own, was asked for a joke, or was only being greeted. It changes only what she
+/// says and how hard the nudge is worded — the retry, the `unacted_command` line and `false_done` are
+/// untouched, so a wrong read here still gets retried and still shows in the log (#49).
+fn says_nothing_was_needed(reply: &str, said: &str) -> bool {
+    nothing_to_do(reply, said)
+}
+
+/// Words only a tool can carry out. `mentions_command` looks anywhere in his sentence, because a
+/// command arrives after a greeting, a "thanks" and inside a question ("why don't you play
+/// something"), while `plain_command` reads only the front.
+const COMMAND_VERBS: [&str; 29] = [
+    "set", "close", "play", "show", "hide", "put", "move", "pin", "unpin", "remove", "turn", "stop", "start",
+    "open", "pause", "resume", "mute", "unmute", "dismiss", "take", "bring", "pull", "switch", "clear", "dim",
+    "cancel", "skip", "exit", "rotate",
+];
+
+/// Anywhere in his words, a verb that only a tool can carry out.
+fn mentions_command(said: &str) -> bool {
+    words(said).any(|w| COMMAND_VERBS.contains(&w.as_str()))
+}
+
 /// Starts with a verb that only a tool can carry out, after her name or a "please".
 fn plain_command(said: &str) -> bool {
-    const VERBS: [&str; 29] = [
-        "set", "close", "play", "show", "hide", "put", "move", "pin", "unpin", "remove", "turn", "stop", "start",
-        "open", "pause", "resume", "mute", "unmute", "dismiss", "take", "bring", "pull", "switch", "clear", "dim",
-        "cancel", "skip", "exit", "rotate",
-    ];
+    const VERBS: [&str; 29] = COMMAND_VERBS;
     const LEAD: [&str; 9] = ["please", "ok", "okay", "hey", "now", "can", "could", "would", "you"];
     const OTHERS: [&str; 10] = ["i", "we", "he", "she", "they", "it", "that", "the", "don't", "let's"];
     let said: Vec<String> = words(said).skip_while(|w| LEAD.contains(&w.as_str())).collect();
@@ -2469,6 +2552,98 @@ mod tests {
             "Right now the slideshow plays one album at a time.",
         ] {
             assert_eq!(held_reply(answer, &[], "what about the music"), answer, "{answer}");
+        }
+    }
+
+    #[test]
+    fn conversation_and_refusals_need_no_action() {
+        for (said, reply) in [
+            ("tell me another joke about music", "A saxophone walks into a bar."),
+            ("open the door", "I can't see the door from here."),
+            ("play music", "Which song?"),
+        ] {
+            assert!(!false_done(reply, said), "{said} / {reply}");
+            assert!(says_nothing_was_needed(reply, said), "{said} / {reply}");
+            assert_eq!(held_reply(reply, &[], said), reply);
+        }
+    }
+
+    // the exemption changes only what she says. A claim with nothing behind it still gets the denial
+    // and the log line; what she said instead of an action is allowed to stand.
+    #[test]
+    fn a_claim_is_still_corrected_and_a_refusal_is_not() {
+        assert_eq!(held_reply("I've got a good one.", &[], "close the music"), NOTHING_CHANGED);
+        assert_eq!(
+            held_reply("I can't tell you that one.", &[], "what's the passcode"),
+            "I can't tell you that one."
+        );
+    }
+
+    // the #49 review's point: a command these lists don't recognise still gets the nudge, or it
+    // goes unsaid with no warning to show it
+    #[test]
+    fn a_real_command_keeps_its_nudge() {
+        for (said, reply) in [
+            ("add milk to my to-do list", "Added milk to your list."),
+            ("tell Hermes to order coffee", "I'll ask Hermes."),
+            ("make the weather bigger", "Making it bigger."),
+            ("set an egg timer for seven minutes", "Your seven minutes starts now."),
+            ("show me the technical view", "There's no such scene."),
+        ] {
+            assert!(!says_nothing_was_needed(reply, said), "{said} / {reply}");
+        }
+    // the #49 review's own examples: a greeting or a "thanks" inside a command, a question that
+        // is really an ask, and a holiday that contains the word "thanks"
+        for (said, reply) in [
+            ("close the music, thanks", "Closed."),
+            ("good morning, show me the weather", "Here's your weather."),
+            ("play a funny video", "Playing a funny video."),
+            ("remove the thanksgiving countdown", "Removed."),
+            ("can i see the weather", "Here's the weather."),
+            ("how about you close the music", "Closed."),
+            ("why don't you play something", "Playing something."),
+            ("add milk to my to-do list, thanks", "Added milk to your list."),
+            ("good morning, make the weather bigger", "Making it bigger."),
+            // an offer tacked onto a claim, and a "sorry" in front of one, both still say it happened
+            ("close the music", "Closed. Anything else?"),
+            ("close the music", "Sorry about that, it's closed now."),
+            ("play some jazz", "Playing some jazz. Want it louder?"),
+            // a no-op answer to a question keeps its nudge too: main's behaviour, and the safest
+            ("what's playing right now", "Nothing's playing."),
+            // "joke" in his words is not a joke request once there is a command in the sentence
+            ("play the joke video", "Playing the joke video."),
+            ("close the joke widget", "Closing it."),
+            // a refusal that goes on to promise work is not a refusal
+            ("close the panel", "Sorry, closing it now."),
+            ("close the panel", "I can't find it, but I'm closing the panel now."),
+            // a joke mentioned in a command is not a request for one
+            ("add a joke to my to-do list", "Added it to your list."),
+            ("make the joke widget bigger", "Making it bigger."),
+            ("write down this joke", "Got it, it's in your notes."),
+            ("tell Hermes a joke", "I'll ask Hermes."),
+            // "sorry" on its own is not a refusal: these all promise the thing itself
+            ("close the panel", "Sorry, let me close that."),
+            ("close the panel", "Sorry, I will close it."),
+            ("make the weather bigger", "Sorry about that, it's bigger."),
+            ("show me the weather", "Sorry about that, here you go."),
+        ] {
+            assert!(!says_nothing_was_needed(reply, said), "{said} / {reply}");
+        }
+        // a courtesy on its own is not an ask
+        assert!(says_nothing_was_needed("You're welcome.", "thank you"));
+        assert!(says_nothing_was_needed("Good morning.", "good morning"));
+        // "can you" and "please" are asks wearing a question mark
+        assert!(!says_nothing_was_needed("Done.", "can you close the captions"));
+        // a claim is corrected whatever it is attached to
+        for (said, reply) in [
+            ("hide the news", "Hidden. You won't see it again."),
+            ("close the music", "Done. It won't bother you again."),
+            ("remove the clock", "Removed. I couldn't find any others."),
+            ("move the weather to the left", "I've moved it, but I can't make it bigger."),
+            ("tell me another joke", "I've got a good one."),
+        ] {
+            assert!(!says_nothing_was_needed(reply, said), "{said} / {reply}");
+            assert_eq!(held_reply(reply, &[], said), NOTHING_CHANGED);
         }
     }
 

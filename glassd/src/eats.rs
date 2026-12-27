@@ -219,7 +219,9 @@ pub async fn show(cfg: &Eats, what: &str, hub: &Hub, widgets: &Widgets, art: Opt
             let mut rows = Vec::new();
             for (mut row, photo) in ahead_rows(&today, &plan) {
                 if let (Some(art), Some(url)) = (art, photo) {
-                    row["art"] = art.cache(&url).await.into();
+                    // he asked for the week now, so a recent failure of the photo host doesn't hide
+                    // the photos from him as well
+                    row["art"] = art.cache_asked(&url).await.into();
                 }
                 rows.push(row);
             }

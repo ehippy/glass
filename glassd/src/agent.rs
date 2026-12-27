@@ -375,11 +375,12 @@ fn core_specs() -> Value {
             },"required":["target","action"]}
         }},
         {"type":"function","function":{
-            "name":"put_widget", "description":"Create or replace a quiet widget: a stat, countdown, list (e.g. a shopping list), checklist or progress bar. Use source mirror for new user-requested widgets; retain the exact source/id when updating an existing widget. For US Thanksgiving, Christmas, Halloween and New Year’s Day countdowns use the holiday name as label and omit seconds. For other holidays ask for a date. For relative countdowns seconds is a duration from now; it does not sound an alarm (use set_timer for alarms). Lists and checklists take up to 5 items.",
+            "name":"put_widget", "description":"Create or replace a quiet widget: a stat, countdown, list (e.g. a shopping list), checklist or progress bar. Use source mirror for new user-requested widgets; retain the exact source/id when updating an existing widget. For US Thanksgiving, Christmas, Halloween and New Year’s Day countdowns use the holiday name as label and omit seconds. For other holidays ask for a date and pass it as date. For relative countdowns seconds is a duration from now; it does not sound an alarm (use set_timer for alarms). Lists and checklists take up to 5 items.",
             "parameters":{"type":"object","properties":{
                 "source":{"type":"string"},"id":{"type":"string"},
                 "kind":{"type":"string","enum":["stat","countdown","list","checklist","progress"]},
                 "value":{"type":"string"},"label":{"type":"string"},
+                "date":{"type":"string","description":"Countdown only: explicit user-supplied local date YYYY-MM-DD, never guess."},
                 "seconds":{"type":"number","minimum":1,"maximum":crate::widgets::MAX_COUNTDOWN_SECONDS},"ttl":{"type":"integer"},
                 "items":{"type":"array","description":"list: [{text, value?}]; checklist: [{text, ok}]","items":{"type":"object"}},
                 "percent":{"type":"number","description":"progress, 0 to 100"},
@@ -637,7 +638,14 @@ fn countdown_end(body: &Value, now: &jiff::Zoned) -> Result<u64, String> {
 
     let label = body["label"].as_str().unwrap_or_default().trim().to_lowercase();
     let name = label.strip_suffix(" countdown").unwrap_or(&label);
-    let name = name.strip_prefix("days until ").unwrap_or(name);
+    let name = ["days until ", "days to ", "countdown to ", "happy "]
+        .iter()
+        .find_map(|prefix| name.strip_prefix(prefix))
+        .unwrap_or(name);
+    let (name, year) = name
+        .rsplit_once(' ')
+        .and_then(|(name, year)| year.parse::<i16>().ok().filter(|_| year.len() == 4).map(|y| (name, y)))
+        .map_or((name, None), |(name, year)| (name, Some(year)));
     let holiday = |year| match name {
         "thanksgiving" | "us thanksgiving" | "thanksgiving day" => {
             Some(date(year, 11, 1).nth_weekday_of_month(4, Weekday::Thursday).unwrap())
@@ -647,16 +655,26 @@ fn countdown_end(body: &Value, now: &jiff::Zoned) -> Result<u64, String> {
         "new year" | "new year's day" | "new year’s day" | "new year's" => Some(date(year, 1, 1)),
         _ => None,
     };
-    for year in [now.year(), now.year() + 1] {
-        if let Some(day) = holiday(year).filter(|d| *d > now.date()) {
-            let target = day.to_zoned(now.time_zone().clone()).map_err(|e| e.to_string())?;
-            return Ok(target.timestamp().as_millisecond() as u64);
+    let midnight = |day: jiff::civil::Date| {
+        if day <= now.date() {
+            return Err("Please give a future date.".to_string());
         }
+        let target = day.to_zoned(now.time_zone().clone()).map_err(|e| e.to_string())?;
+        let end = target.timestamp().as_millisecond();
+        if end - now.timestamp().as_millisecond() > crate::widgets::MAX_COUNTDOWN_SECONDS as i64 * 1000 {
+            return Err("That date is more than 366 days away. Please ask again closer to it.".into());
+        }
+        Ok(end as u64)
+    };
+    let first = year.unwrap_or(now.year());
+    if let Some(day) = holiday(first) {
+        return midnight(if year.is_none() && day <= now.date() { holiday(first + 1).unwrap() } else { day });
     }
-    if ["thanksgiving", "christmas", "halloween", "new year", "holiday", "easter"]
-        .iter()
-        .any(|word| name.contains(word))
-    {
+    if let Some(value) = body.get("date") {
+        let day = value.as_str().unwrap_or_default().parse().map_err(|_| "Please give a date as YYYY-MM-DD.")?;
+        return midnight(day);
+    }
+    if matches!(name, "canadian thanksgiving" | "christmas eve" | "new year's eve" | "new year’s eve" | "holiday" | "easter") {
         return Err("Ask for the exact date before setting this countdown.".into());
     }
     let limit = crate::widgets::MAX_COUNTDOWN_SECONDS;
@@ -684,7 +702,7 @@ pub struct Tools {
     /// Deployed CHANGELOG.md (repo root/CHANGELOG.md via web_root); None speaks the baked-in copy.
     changelog: Option<std::path::PathBuf>,
     pub mode: Mutex<Option<Mode>>,
-    countdown_saved: Mutex<bool>,
+    countdowns: Mutex<Vec<(String, String, String)>>,
     /// Record calls without doing anything (`glassd eval`).
     dry_run: bool,
     /// Every call this reply made and what it returned, for the turn log: an interrupted reply
@@ -720,7 +738,7 @@ impl Tools {
             camera: true,
             changelog: None,
             mode: Mutex::new(None),
-            countdown_saved: Mutex::new(false),
+            countdowns: Mutex::new(Vec::new()),
             dry_run: false,
             calls: Mutex::new(Vec::new()),
             debug: None,
@@ -1167,12 +1185,12 @@ impl Tools {
                 let source = args["source"].as_str().unwrap_or("mirror");
                 let id = args["id"].as_str().unwrap_or_default();
                 let mut body = args.clone();
-                let countdown = body["kind"] == "countdown";
-                let mut saved = countdown.then(|| self.countdown_saved.lock().unwrap());
-                if let Some(true) = saved.as_deref() {
-                    return "error: Already saved a countdown this turn. Do not retry.".into();
-                }
-                if countdown {
+                let mut saved = (body["kind"] == "countdown").then(|| self.countdowns.lock().unwrap());
+                let label = body["label"].as_str().unwrap_or_default().trim().to_lowercase();
+                if let Some(previous) = saved.as_deref() {
+                    if previous.iter().any(|(s, i, l)| (s == source && i == id) || l == &label) {
+                        return "error: Already saved this countdown this turn. Do not retry.".into();
+                    }
                     let ends = match countdown_end(&body, &jiff::Zoned::now()) {
                         Ok(ends) => ends,
                         Err(e) => return format!("error: {e}"),
@@ -1187,8 +1205,8 @@ impl Tools {
                     .and_then(|n| self.widgets.put(source, id, n))
                 {
                     Ok(w) => {
-                        if let Some(flag) = saved.as_deref_mut() {
-                            *flag = true;
+                        if let Some(previous) = saved.as_deref_mut() {
+                            previous.push((source.into(), id.into(), label));
                         }
                         format!("Saved widget sender/{}/{}.", w.source, w.id)
                     }
@@ -2406,9 +2424,15 @@ mod tests {
         let target: jiff::Zoned = "2027-11-25T00:00:00-07:00[America/Denver]".parse().unwrap();
         let body = json!({"label":"Thanksgiving","seconds":60});
         assert_eq!(countdown_end(&body, &now).unwrap(), target.timestamp().as_millisecond() as u64);
+        let explicit = json!({"label":"Canadian Thanksgiving","date":"2027-10-11"});
+        let october: jiff::Zoned = "2027-10-11T00:00:00-06:00[America/Denver]".parse().unwrap();
+        assert_eq!(countdown_end(&explicit, &now).unwrap(), october.timestamp().as_millisecond() as u64);
+        for label in ["Countdown to Thanksgiving", "Days to Thanksgiving", "Thanksgiving 2027"] {
+            assert_eq!(countdown_end(&json!({"label":label}), &now), countdown_end(&body, &now));
+        }
         assert!(countdown_end(&json!({"label":"Canadian Thanksgiving","seconds":60}), &now).is_err());
         assert_eq!(
-            countdown_end(&json!({"label":"Laundry","seconds":60}), &now).unwrap(),
+            countdown_end(&json!({"label":"Christmas cookies","seconds":60}), &now).unwrap(),
             now.timestamp().as_millisecond() as u64 + 60_000
         );
     }
@@ -2451,6 +2475,9 @@ mod tests {
         let countdown = r#"{"id":"holiday","kind":"countdown","label":"Christmas"}"#;
         assert!(tools.run("put_widget", countdown).await.starts_with("Saved widget"));
         assert!(tools.run("put_widget", countdown).await.starts_with("error: Already saved"));
+        let other = r#"{"id":"other","kind":"countdown","label":"Halloween"}"#;
+        assert!(tools.run("put_widget", other).await.starts_with("Saved widget"));
+        tools.run("delete_widget", r#"{"source":"mirror","id":"other"}"#).await;
         tools.run("delete_widget", r#"{"source":"mirror","id":"holiday"}"#).await;
         let preferences = widgets.preferences();
         assert!(!tools.run("show_widgets", r#"{"action":"open"}"#).await.starts_with("error"));

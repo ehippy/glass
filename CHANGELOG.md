@@ -12,6 +12,7 @@ when it changes something he can notice or ask about.
 
 ## 2026-12-27
 
+- A follow-up that answers with just ok is taken as an answer, so one probe costs one request
 - The mirror no longer counts a widget hidden behind a picture as visible
 - Countdowns to Thanksgiving, Christmas, Halloween and New Year’s Day now use the local calendar
 - You can say gestures are off and ask the mirror to turn them back on in the same breath

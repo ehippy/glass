@@ -1057,3 +1057,8 @@ route = "model"
 [[case]]
 say = "The lights are off. Turn them back on."
 route = "model"
+
+# The display can still report a cover after the pin. The tool and held reply tests check that result.
+[[case]]
+say = "Show the weather widget in the top left."
+route = "rule: pin the weather in the top left"

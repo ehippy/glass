@@ -127,6 +127,29 @@ pub fn action_failed(result: &str) -> bool {
     result.starts_with("error") || result.starts_with("Nothing's playing")
 }
 
+/// The part of a widget result that is a sentence for him. What follows the display's reason —
+/// "Offer to make room (…)", "Say so, and offer: …" — is a note to the model, and the rule path has
+/// no model to hand it to, so speaking a result whole reads her notes aloud. The one exception is
+/// "To make room, these pinned widgets stopped showing", which is information for him: a pin is a
+/// promise, so he hears when one cost another its place. It is cut only under a full-screen cover,
+/// where the page draws no widgets at all and the suffix can claim pins were bumped when they are
+/// merely hidden behind the view.
+pub fn spoken_part(result: &str) -> &str {
+    let covered = result.starts_with("Saved, but it isn't showing: covered by ");
+    let markers = [
+        "Offer to make room",
+        " Say so, and offer",
+        " To put it in the corner, call ",
+        " To make room, ",
+    ];
+    let cut = markers
+        .iter()
+        .filter(|m| **m != " To make room, " || covered)
+        .filter_map(|marker| result.find(marker))
+        .min();
+    result.get(..cut.unwrap_or(result.len())).unwrap_or(result).trim_end()
+}
+
 /// The core's lookups; a plugin marks its own (`Tool::lookup`). See `is_lookup`.
 pub const LOOKUP_TOOLS: [&str; 9] = [
     "resolve_spoken_name",
@@ -296,14 +319,16 @@ fn widget_action_reply(confirmed: bool, detail: &str) -> String {
     }
     // the display's own reason, so she can say why and offer the fix, rather than guess
     if let Some(reason) = detail.split_once("it isn't showing: ").map(|(_, r)| r) {
+        // The layout map redraws the resting layout from the saved preferences, so the widget
+        // appears in its new cell the moment she moves it: the old complaint was her saying it
+        // "hasn't moved" over the map. A real cover hides it, and that one gets the reason.
+        if reason.starts_with("covered by the layout map") {
+            return "Done.".into();
+        }
         // only a crowded spot gets the make-room offer: given it for "shown full screen" she
         // invented pins in corners that were empty
         if reason.starts_with("shown full screen") {
             return "Saved. It's on the main screen right now, so its corner stays empty; it goes back there when that view clears.".into();
-        }
-        // saved where he asked and right there, under a full-screen view: done, nothing to explain
-        if reason.starts_with("covered by the ") {
-            return "Done.".into();
         }
         if reason.starts_with("no room") || reason.starts_with("no free corner") {
             return format!(
@@ -1936,10 +1961,52 @@ mod tests {
         assert!(r.contains("main screen") && !r.contains("make room"), "{r}");
         let r = widget_action_reply(false, "The setting is saved, but it isn't showing: another grid page.");
         assert_eq!(r, "Saved, but it isn't showing: another grid page.");
-        // in its corner under the layout map: done, no story about the full-screen view
+        // over the layout map he watches it land in the new cell; a picture really does hide it
         assert_eq!(
             widget_action_reply(false, "The setting is saved, but it isn't showing: covered by the layout map."),
             "Done."
+        );
+        let hidden =
+            widget_action_reply(false, "The setting is saved, but it isn't showing: covered by the picture.");
+        assert_eq!(hidden, "Saved, but it isn't showing: covered by the picture.");
+        // saved where he asked, only not visible: not a failed action, so no "that didn't work"
+        assert!(!action_failed(&hidden));
+        assert_eq!(
+            widget_action_reply(true, "The setting is saved, but it isn't showing: covered by the picture."),
+            "Done."
+        );
+    }
+
+    #[test]
+    fn only_the_display_reason_is_speakable() {
+        // the model's notes never reach the speaker
+        assert_eq!(
+            spoken_part("Saved, but it isn't showing: no room on the shelf: forecast (wide, pinned) takes it. Offer to make room (a smaller size, or hiding or unpinning what's there)."),
+            "Saved, but it isn't showing: no room on the shelf: forecast (wide, pinned) takes it."
+        );
+        assert_eq!(
+            spoken_part("Saved, but it isn't showing: covered by the picture. To make room, these pinned widgets stopped showing: clock (wide, pinned). Say so, and offer: unpin or hide one, make one smaller, or rotate them in one corner (rotate_widgets)."),
+            "Saved, but it isn't showing: covered by the picture."
+        );
+        // results that are already a sentence are left alone
+        assert_eq!(spoken_part("Done."), "Done.");
+        let cover = "Saved, but it isn't showing: covered by the picture.";
+        assert_eq!(spoken_part(cover), cover);
+        // the wording misplaced_reply actually produces: the place it went and who holds the corner
+        // is his business, the call to make is hers
+        assert_eq!(
+            spoken_part("Saved, but it's in the top left instead: rotation holds the top right (forecast). Say so, and offer to hide or unpin forecast, or rotate the two there (rotate_widgets)."),
+            "Saved, but it's in the top left instead: rotation holds the top right (forecast)."
+        );
+        assert_eq!(
+            spoken_part("Saved, but it's in the center instead: it has no corner of its own. To put it in the corner, call configure_widget again with this slot and no size (or size small)."),
+            "Saved, but it's in the center instead: it has no corner of its own."
+        );
+        // with no cover over it, a pin really did cost another its place, and that stays in the
+        // sentence; only the note to the model goes
+        assert_eq!(
+            spoken_part("Done. To make room, these pinned widgets stopped showing: christmas days (wide, pinned). Say so, and offer: unpin or hide one, make one smaller, or rotate them in one corner (rotate_widgets)."),
+            "Done. To make room, these pinned widgets stopped showing: christmas days (wide, pinned)."
         );
     }
 

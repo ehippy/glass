@@ -514,6 +514,16 @@ match = ["is holiday mode on", "what's holiday mode set to", "what is holiday mo
 tool = "holiday"
 args = { action = "now" }
 
+# A reactivation can mention the off state first. Keep the pronoun scoped to gestures.
+[[rule]]
+match = ["turn gestures back on", "turn hand gestures back on", "turn gesture mode back on",
+         "gestures are off turn them back on", "gestures are off now turn them back on",
+         "are gestures off now turn them back on", "our gestures off now turn them back on",
+         "our gesture's off now turn them back on"]
+tool = "set_gestures"
+args = { on = true }
+exact = true
+
 [[rule]]
 match = ["gestures off", "turn off gestures", "turn gestures off", "stop gestures", "no more gestures",
          "turn off hand gestures", "hand gestures off", "turn off hand tracking", "stop hand tracking"]

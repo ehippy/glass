@@ -1047,3 +1047,13 @@ route = "model"
 [[case]]
 say = "Never mind the noise."
 route = "model"
+
+[[case]]
+say = "Gestures are off now. Turn them back on."
+route = "rule: turn gestures back on"
+[[case]]
+say = "Turn them back on."
+route = "model"
+[[case]]
+say = "The lights are off. Turn them back on."
+route = "model"

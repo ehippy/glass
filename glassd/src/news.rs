@@ -340,13 +340,17 @@ pub async fn run(cfg: config::News, web: config::Web, art: crate::art::Art, widg
         .user_agent("glass-mirror/1 (+rss)")
         .build()
         .unwrap_or_default();
+    let failures = crate::art::Failures::default();
     let poll = Duration::from_secs(cfg.poll_minutes.max(5) * 60);
     let each = Duration::from_secs(cfg.rotate_seconds.max(8));
     loop {
         let listed = crate::web::feeds(&web.favorites_file);
         let mut fresh = HashMap::new();
         for (name, url) in &listed {
-            match fetch(&http, url).await {
+            let Some(result) = failures.attempt(url, None, false, fetch(&http, url)).await else {
+                continue;
+            };
+            match result {
                 Ok(stories) if !stories.is_empty() => {
                     fresh.insert(name.clone(), stories);
                 }
@@ -433,6 +437,30 @@ pub fn said(source: &str, stories: &[Story]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_feed_that_cannot_be_read_is_back_off_then_returns_stories() {
+        let failures = crate::art::Failures::default();
+        let url = "https://example.org/news";
+        let stories = || async { Ok(parse("<rss><channel><item><title>New</title></item></channel></rss>")) };
+        // a network that is down at boot: half a minute, not an hour without headlines
+        let err = failures.attempt::<Vec<Story>>(url, None, false, async { anyhow::bail!("operation timed out") }).await.unwrap().unwrap_err();
+        assert_eq!(failures.pause(url, None), Some((30, 1)), "{err}");
+        assert!(failures.attempt(url, None, false, stories()).await.is_none());
+        failures.expire(url);
+        assert_eq!(failures.attempt(url, None, false, stories()).await.unwrap().unwrap().len(), 1);
+    }
+
+    // the case the review asked for: the store is empty on a first boot, so the pause has to expire
+    // before the next poll rather than sitting on it four times over
+    #[tokio::test]
+    async fn every_feed_failing_at_boot_is_tried_again_next_poll() {
+        let failures = crate::art::Failures::default();
+        for url in ["https://a/news", "https://b/news", "https://c/news"] {
+            assert!(failures.attempt::<Vec<Story>>(url, None, false, async { anyhow::bail!("connection closed") }).await.unwrap().is_err());
+            assert!(failures.pause(url, None).unwrap().0 <= 30, "{url} waits at most one poll");
+        }
+    }
 
     #[test]
     fn rss_items_with_cdata_and_entities() {

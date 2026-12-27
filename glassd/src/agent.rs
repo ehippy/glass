@@ -375,7 +375,7 @@ fn core_specs() -> Value {
             },"required":["target","action"]}
         }},
         {"type":"function","function":{
-            "name":"put_widget", "description":"Create or replace a quiet widget: a stat, countdown, list (e.g. a shopping list), checklist or progress bar. Use source mirror for new user-requested widgets; retain the exact source/id when updating an existing widget. Countdown seconds is a duration from now; it does not sound an alarm (use set_timer for alarms). Lists and checklists take up to 5 items.",
+            "name":"put_widget", "description":"Create or replace a quiet widget: a stat, countdown, list (e.g. a shopping list), checklist or progress bar. Use source mirror for new user-requested widgets; retain the exact source/id when updating an existing widget. For US Thanksgiving, Christmas, Halloween and New Year’s Day countdowns use the holiday name as label and omit seconds. For other holidays ask for a date. For relative countdowns seconds is a duration from now; it does not sound an alarm (use set_timer for alarms). Lists and checklists take up to 5 items.",
             "parameters":{"type":"object","properties":{
                 "source":{"type":"string"},"id":{"type":"string"},
                 "kind":{"type":"string","enum":["stat","countdown","list","checklist","progress"]},
@@ -631,6 +631,41 @@ pub fn tool_exists(name: &str) -> bool {
     CORE_TOOLS.contains(&name) || crate::plugin::registry().has_tool(name)
 }
 
+/// Named countdowns end at local midnight. Never trust model arithmetic for these dates.
+fn countdown_end(body: &Value, now: &jiff::Zoned) -> Result<u64, String> {
+    use jiff::civil::{Weekday, date};
+
+    let label = body["label"].as_str().unwrap_or_default().trim().to_lowercase();
+    let name = label.strip_suffix(" countdown").unwrap_or(&label);
+    let name = name.strip_prefix("days until ").unwrap_or(name);
+    let holiday = |year| match name {
+        "thanksgiving" | "us thanksgiving" | "thanksgiving day" => {
+            Some(date(year, 11, 1).nth_weekday_of_month(4, Weekday::Thursday).unwrap())
+        }
+        "christmas" | "christmas day" => Some(date(year, 12, 25)),
+        "halloween" => Some(date(year, 10, 31)),
+        "new year" | "new year's day" | "new year’s day" | "new year's" => Some(date(year, 1, 1)),
+        _ => None,
+    };
+    for year in [now.year(), now.year() + 1] {
+        if let Some(day) = holiday(year).filter(|d| *d > now.date()) {
+            let target = day.to_zoned(now.time_zone().clone()).map_err(|e| e.to_string())?;
+            return Ok(target.timestamp().as_millisecond() as u64);
+        }
+    }
+    if ["thanksgiving", "christmas", "halloween", "new year", "holiday", "easter"]
+        .iter()
+        .any(|word| name.contains(word))
+    {
+        return Err("Ask for the exact date before setting this countdown.".into());
+    }
+    let limit = crate::widgets::MAX_COUNTDOWN_SECONDS;
+    let Some(seconds) = body["seconds"].as_f64().filter(|s| (1.0..=limit as f64).contains(s)) else {
+        return Err(format!("seconds must be 1 to {limit} (366 days)"));
+    };
+    Ok(now.timestamp().as_millisecond() as u64 + (seconds * 1000.0) as u64)
+}
+
 /// Runs tools for one reply. Display changes happen immediately; a mode
 /// change waits in `mode` until the reply has been spoken.
 pub struct Tools {
@@ -649,6 +684,7 @@ pub struct Tools {
     /// Deployed CHANGELOG.md (repo root/CHANGELOG.md via web_root); None speaks the baked-in copy.
     changelog: Option<std::path::PathBuf>,
     pub mode: Mutex<Option<Mode>>,
+    countdown_saved: Mutex<bool>,
     /// Record calls without doing anything (`glassd eval`).
     dry_run: bool,
     /// Every call this reply made and what it returned, for the turn log: an interrupted reply
@@ -684,6 +720,7 @@ impl Tools {
             camera: true,
             changelog: None,
             mode: Mutex::new(None),
+            countdown_saved: Mutex::new(false),
             dry_run: false,
             calls: Mutex::new(Vec::new()),
             debug: None,
@@ -1130,13 +1167,16 @@ impl Tools {
                 let source = args["source"].as_str().unwrap_or("mirror");
                 let id = args["id"].as_str().unwrap_or_default();
                 let mut body = args.clone();
-                if body["kind"] == "countdown" {
-                    let limit = crate::widgets::MAX_COUNTDOWN_SECONDS;
-                    let Some(seconds) = body["seconds"].as_f64().filter(|s| (1.0..=limit as f64).contains(s))
-                    else {
-                        return format!("error: seconds must be 1 to {limit} (366 days)");
+                let countdown = body["kind"] == "countdown";
+                let mut saved = countdown.then(|| self.countdown_saved.lock().unwrap());
+                if let Some(true) = saved.as_deref() {
+                    return "error: Already saved a countdown this turn. Do not retry.".into();
+                }
+                if countdown {
+                    let ends = match countdown_end(&body, &jiff::Zoned::now()) {
+                        Ok(ends) => ends,
+                        Err(e) => return format!("error: {e}"),
                     };
-                    let ends = crate::clock::now_ms() + (seconds * 1000.0) as u64;
                     body["ends_ms"] = ends.into();
                     if body.get("ttl").is_none() && body.get("expires_ms").is_none() {
                         body["expires_ms"] = (ends + crate::widgets::COUNTDOWN_GRACE_SECONDS * 1000).into();
@@ -1146,7 +1186,12 @@ impl Tools {
                     .map_err(|e| e.to_string())
                     .and_then(|n| self.widgets.put(source, id, n))
                 {
-                    Ok(w) => format!("Saved widget sender/{}/{}.", w.source, w.id),
+                    Ok(w) => {
+                        if let Some(flag) = saved.as_deref_mut() {
+                            *flag = true;
+                        }
+                        format!("Saved widget sender/{}/{}.", w.source, w.id)
+                    }
                     Err(e) => format!("error: {e}"),
                 }
             }
@@ -2355,6 +2400,19 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
+    #[test]
+    fn holiday_countdowns_use_the_next_local_midnight() {
+        let now: jiff::Zoned = "2026-12-10T20:17:00-07:00[America/Denver]".parse().unwrap();
+        let target: jiff::Zoned = "2027-11-25T00:00:00-07:00[America/Denver]".parse().unwrap();
+        let body = json!({"label":"Thanksgiving","seconds":60});
+        assert_eq!(countdown_end(&body, &now).unwrap(), target.timestamp().as_millisecond() as u64);
+        assert!(countdown_end(&json!({"label":"Canadian Thanksgiving","seconds":60}), &now).is_err());
+        assert_eq!(
+            countdown_end(&json!({"label":"Laundry","seconds":60}), &now).unwrap(),
+            now.timestamp().as_millisecond() as u64 + 60_000
+        );
+    }
+
     #[tokio::test]
     async fn widget_tools_create_list_pin_and_delete() {
         let hub = Hub::new();
@@ -2390,6 +2448,10 @@ mod tests {
         );
         assert!(!tools.run("delete_widget", r#"{"source":"mirror","id":"test"}"#).await.starts_with("error"));
         assert!(widgets.all().is_empty());
+        let countdown = r#"{"id":"holiday","kind":"countdown","label":"Christmas"}"#;
+        assert!(tools.run("put_widget", countdown).await.starts_with("Saved widget"));
+        assert!(tools.run("put_widget", countdown).await.starts_with("error: Already saved"));
+        tools.run("delete_widget", r#"{"source":"mirror","id":"holiday"}"#).await;
         let preferences = widgets.preferences();
         assert!(!tools.run("show_widgets", r#"{"action":"open"}"#).await.starts_with("error"));
         let stage: Value = serde_json::from_str(

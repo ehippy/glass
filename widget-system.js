@@ -21,10 +21,12 @@
   function countdownText(ends, now){
     const seconds = Math.max(0, Math.ceil((ends - now) / 1000));
     if (!seconds) return 'Done';
-    const d = Math.floor(seconds / 86400), h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
+    const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
     const p = n => String(n).padStart(2, '0');
-    // a day or more away: days and hours ("6d 22h"); seconds only matter on the last day
-    if (d) return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
+    // whole days only until the last day (rounded up, so it reads like a countdown:
+    // "6d 22h" away is next-to-last-day territory, shown as "7d"); the h:mm:ss clock
+    // takes over inside the last day
+    if (seconds >= 86400) return `${Math.ceil(seconds / 86400)}d`;
     return h ? `${h}:${p(m)}:${p(seconds % 60)}` : `${p(m)}:${p(seconds % 60)}`;
   }
   const fmtNum = n => Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);

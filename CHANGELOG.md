@@ -12,6 +12,8 @@ when it changes something he can notice or ask about.
 
 ## 2026-12-27
 
+- You can say gestures are off and ask the mirror to turn them back on in the same breath
+
 - The mirror only takes "that's all" and "never mind" as sleep commands when you say them on their own
 
 ## 2026-12-15

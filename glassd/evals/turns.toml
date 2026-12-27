@@ -784,6 +784,15 @@ route = "relay: send hermes"
 say = "What's new?"
 route = "rule: what's new"
 [[case]]
+say = "What new features do you have?"
+route = "rule: what's new"
+[[case]]
+say = "What new features does Netflix have?"
+route = "model"
+[[case]]
+say = "Don't tell me what new features you have."
+route = "model"
+[[case]]
 say = "Albedo, what changed?"
 route = "rule: what's new"
 [[case]]

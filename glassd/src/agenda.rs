@@ -62,15 +62,48 @@ pub fn calendars(text: &str) -> Vec<Calendar> {
         .collect()
 }
 
+#[derive(Default)]
+struct Feed {
+    copy: Option<String>,
+    retry_rounds: u64,
+    skip: u64,
+}
+
+impl Feed {
+    fn due(&mut self) -> bool {
+        if self.skip == 0 {
+            return true;
+        }
+        self.skip -= 1;
+        false
+    }
+
+    // Retry after one refresh, then two, four, ... up to six hours in whole rounds.
+    // Only the first failure of an outage warrants a warning.
+    fn failed(&mut self, refresh: Duration) -> bool {
+        let first = self.retry_rounds == 0;
+        let cap = (6 * 3600 / refresh.as_secs()).max(1);
+        self.retry_rounds = (self.retry_rounds * 2).clamp(1, cap);
+        self.skip = self.retry_rounds - 1;
+        first
+    }
+
+    fn loaded(&mut self, ics: String) {
+        *self = Self { copy: Some(ics), ..Self::default() };
+    }
+}
+
 /// Keeps the page's agenda current, for as long as glassd runs.
 pub async fn run(cfg: config::Agenda, hub: Hub) {
     let client = reqwest::Client::new();
     let refresh = Duration::from_secs(cfg.refresh_minutes.max(1) * 60);
     let home = home_zone(&cfg.timezone);
-    // the last copy of each calendar that loaded, by link
-    let mut loaded: HashMap<String, String> = HashMap::new();
+    let mut feeds: HashMap<String, Feed> = HashMap::new();
+    let mut ticks = tokio::time::interval(refresh);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut was_off = None;
     loop {
+        ticks.tick().await;
         let list = calendars(&std::fs::read_to_string(&cfg.url_file).unwrap_or_default());
         let turned_off = was_off == Some(false) && list.is_empty();
         if was_off != Some(list.is_empty()) {
@@ -86,24 +119,33 @@ pub async fn run(cfg: config::Agenda, hub: Hub) {
             }
             was_off = Some(list.is_empty());
         }
-        loaded.retain(|url, _| list.iter().any(|c| &c.url == url));
-        let fetched = futures_util::future::join_all(list.iter().map(|c| fetch(&client, &c.url))).await;
-        let mut failed = false;
-        for (c, result) in list.iter().zip(fetched) {
+        feeds.retain(|url, _| list.iter().any(|c| &c.url == url));
+        let mut due = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for c in &list {
+            if !seen.insert(&c.url) {
+                continue;
+            }
+            if feeds.entry(c.url.clone()).or_default().due() {
+                due.push(c);
+            }
+        }
+        let fetched = futures_util::future::join_all(due.iter().map(|c| fetch(&client, &c.url))).await;
+        for (c, result) in due.into_iter().zip(fetched) {
+            let feed = feeds.get_mut(&c.url).unwrap();
             match result {
-                Ok(ics) => {
-                    loaded.insert(c.url.clone(), ics);
-                }
-                Err(e) => {
-                    failed = true;
-                    let kept = if loaded.contains_key(&c.url) { "; keeping its last copy" } else { "" };
+                Ok(ics) => feed.loaded(ics),
+                Err(e) if feed.failed(refresh) => {
+                    let kept = if feed.copy.is_some() { "; keeping its last copy" } else { "" };
                     tracing::warn!("agenda: couldn't fetch {}{kept}: {e:#}", c.name);
                 }
+                Err(_) => {}
             }
         }
         if !list.is_empty() {
             let (from, to, today) = horizon(home, cfg.days);
-            let events = merge(list.iter().filter_map(|c| loaded.get(&c.url).map(|ics| (c, ics))), home, from, to);
+            let events =
+                merge(list.iter().filter_map(|c| feeds[&c.url].copy.as_ref().map(|ics| (c, ics))), home, from, to);
             tracing::debug!("agenda: {} event(s) ahead", events.len());
             hub.send(json!({"t": "agenda", "events": events.iter().map(|e| {
                 // `day` is which calendar day ahead it starts on, so the page can label it
@@ -124,8 +166,6 @@ pub async fn run(cfg: config::Agenda, hub: Hub) {
             // the last calendar was removed: clear the widget once
             hub.send(json!({"t": "agenda", "events": []}));
         }
-        // a failed calendar is retried sooner
-        tokio::time::sleep(if failed { refresh.min(Duration::from_secs(120)) } else { refresh }).await;
     }
 }
 
@@ -510,6 +550,29 @@ fn unescape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backoff_is_per_link_and_resets_on_success() {
+        let refresh = Duration::from_secs(600);
+        let mut healthy = Feed::default();
+        let mut flaky = Feed::default();
+        flaky.loaded("old".into());
+        let mut attempts = Vec::new();
+        for round in 0..=99 {
+            assert!(healthy.due());
+            healthy.loaded(String::new());
+            if flaky.due() {
+                attempts.push(round);
+                assert_eq!(flaky.failed(refresh), round == 0);
+            }
+            assert_eq!(flaky.copy.as_deref(), Some("old"));
+        }
+        assert_eq!(attempts, [0, 1, 3, 7, 15, 31, 63, 99]);
+        flaky.loaded("new".into());
+        assert!(flaky.due());
+        assert!(flaky.failed(refresh));
+        assert!(flaky.due());
+    }
 
     const ICS: &str = "BEGIN:VCALENDAR\r
 VERSION:2.0\r

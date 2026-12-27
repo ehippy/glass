@@ -425,10 +425,19 @@ impl Lemonade {
             if !answering && !buffer.is_empty() {
                 tracing::debug!("kept {} pre-tool sentence(s) out of speech", buffer.len());
             }
+            // the nudge asks for a bare "ok" when there is nothing to do, and that is a whole answer
+            // rather than a sentence stopped mid-way. Only a nudge round may take it: a bare "ok" on
+            // the first silent round of a command is the nothing-happened reply that has to be asked again.
+            let nudged_round = messages
+                .iter()
+                .any(|m| m["content"].as_str().is_some_and(|c| c.starts_with("(note from the system")));
             // "not for me" (her way of staying out of overheard talk) is whole, brackets or not
             let cut_short = answering
                 && finish == "stop"
                 && !stopped
+                && !(matches!(out, Sink::Silent)
+                    && nudged_round
+                    && rest.as_deref().is_some_and(|r| r.trim().eq_ignore_ascii_case("ok")))
                 && rest.as_deref().is_some_and(|r| unfinished(r) && !crate::voice::is_not_for_me(r));
             if cut_short && full.is_empty() && attempt == 0 && !abandoned {
                 tracing::warn!("model stopped mid-sentence ({:?}); asking again", rest.unwrap_or_default());
@@ -850,6 +859,29 @@ mod tests {
             log_dir: None,
         }
     }
+
+    #[tokio::test]
+    async fn silent_acknowledgement_needs_only_one_request() {
+        let addr = stub_chat_server(vec![sse(&[r#""content":"ok""#], "stop")]);
+        let nudge = serde_json::json!({"role": "user", "content": NUDGE});
+        let turn = stub_lemonade(&addr).chat(&[nudge], None, super::Sink::Silent).await.unwrap();
+        assert_eq!(turn.text, "ok");
+    }
+
+    // the exception belongs to the nudge alone: a bare "ok" on the first silent round of a command is
+    // the nothing-happened reply, and asking again is the whole point
+    #[tokio::test]
+    async fn a_bare_ok_on_the_first_silent_round_is_asked_again() {
+        let addr = stub_chat_server(vec![
+            sse(&[r#""content":"ok""#], "stop"),
+            sse(&[r#""content":"Closing it.""#], "stop"),
+        ]);
+        let ask = serde_json::json!({"role": "user", "content": "close the music"});
+        let turn = stub_lemonade(&addr).chat(&[ask], None, super::Sink::Silent).await.unwrap();
+        assert_eq!(turn.text, "Closing it.");
+    }
+
+    const NUDGE: &str = "(note from the system, not the user) You replied without calling a tool. If not, reply with just: ok";
 
     #[tokio::test]
     async fn a_silent_round_never_claims_speech() {

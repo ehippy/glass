@@ -599,6 +599,8 @@ args = { which = "all" }
 # word "changelog", so "close the changelog" is nobody's read-aloud trigger.
 [[rule]]
 match = ["what's new", "whats new", "what is new", "what's changed", "whats changed",
+         "what new features", "what new features do you have", "any new features",
+         "what new features are on the glass", "what new features have you added",
          "what has changed", "what changed", "read the changelog", "read me the changelog",
          "what's new on the glass", "whats new on the glass",
          "what's changed on the glass", "what changed on the glass"]

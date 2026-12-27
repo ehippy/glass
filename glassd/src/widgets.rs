@@ -300,6 +300,7 @@ pub struct Widgets {
     backlog_cache: Arc<Mutex<Vec<String>>>,
     /// Pictures senders uploaded, beside widgets.json (`widgets.uploads/`).
     uploads: crate::uploads::Uploads,
+    missing_art: Arc<Mutex<BTreeMap<String, u64>>>,
 }
 impl Widgets {
     /// Senders' uploaded pictures (notes use them too).
@@ -358,6 +359,7 @@ impl Widgets {
             rotations: Arc::new(Mutex::new(rotations)),
             configured: Arc::new(Mutex::new(Vec::new())),
             backlog_cache: Arc::new(Mutex::new(backlog_seed)),
+            missing_art: Default::default(),
             uploads: crate::uploads::Uploads::new(path.with_extension("uploads")),
             path,
         };
@@ -743,6 +745,18 @@ impl Widgets {
     pub fn put_live(&self, source: &str, id: &str, n: Incoming) -> Result<Widget, String> {
         self.put_with(source, id, n, false)
     }
+    // One warning per sender and picture per hour. Bound the cache even for a
+    // sender cycling through new names on every refresh.
+    fn warn_missing(&self, source: &str, picture: &str, now: u64) -> bool {
+        let mut warnings = self.missing_art.lock().unwrap();
+        warnings.retain(|_, until| *until > now);
+        let key = format!("{source}/{picture}");
+        if warnings.len() >= 512 || warnings.contains_key(&key) {
+            return false;
+        }
+        warnings.insert(key, now + 3_600_000);
+        true
+    }
     fn put_with(&self, source: &str, id: &str, mut n: Incoming, persist: bool) -> Result<Widget, String> {
         if !valid_key(source) || !valid_key(id) {
             return Err("source and id must be 1–40 ASCII letters, digits, hyphens or underscores".into());
@@ -776,9 +790,22 @@ impl Widgets {
             return Err(format!("unknown icon {icon:?}; use a Bootstrap Icons name, e.g. thermometer-half"));
         }
         // its own uploaded pictures (`@name`), kept as long as this record
+        let board = matches!(n.content, Content::List { .. });
         for art in pictures_of(&mut n.content) {
             if let Some(found) = self.uploads.resolve(source, art, expires) {
-                *art = found?;
+                match found {
+                    Ok(path) => *art = path,
+                    Err(_) if board => {
+                        // Row pictures are optional. Validation drops the empty reference,
+                        // and the next refresh still checks for a new upload.
+                        let picture = art.split('?').next().unwrap_or_default();
+                        if self.warn_missing(source, picture, now) {
+                            tracing::warn!("{source} widget {id}: missing picture {picture}, showing row without art");
+                        }
+                        art.clear();
+                    }
+                    Err(e) => return Err(e),
+                }
             }
         }
         validate(&mut n.content, now)?;
@@ -1424,6 +1451,31 @@ mod tests {
         s.configure("agenda", "show", None, None, Some(Size::Large)).unwrap();
         assert!(s.preferences()["local/agenda"].size == Some(Size::Large));
         let _ = std::fs::remove_file(s.path.with_extension("preferences.json"));
+    }
+    #[test]
+    fn board_refresh_survives_missing_art_and_recovers_after_upload() {
+        let s = store();
+        let refresh = |text: &str, art: &str| {
+            let board = json!({"kind":"list","label":"Work","items":[{"text":text,"art":art}]});
+            s.put("test", "work", serde_json::from_value(board).unwrap()).unwrap();
+            serde_json::to_value(&s.list("test")[0]).unwrap()["items"][0].clone()
+        };
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(100, 100).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let upload = || s.uploads().put("test", "item", png.get_ref(), Some(60)).unwrap();
+        let path = upload().path();
+        let path = path.split('?').next().unwrap();
+        assert!(s.uploads().delete("test", "item"));
+        for text in ["starting", "running"] {
+            let row = refresh(text, &format!("{path}?a={text}"));
+            assert_eq!(row["text"], text);
+            assert!(row["art"].is_null());
+        }
+        assert!(!s.warn_missing("test", path, now_ms()));
+        assert!(s.warn_missing("test", path, now_ms() + 3_600_000));
+        assert!(refresh("finishing", "@item")["art"].is_null());
+        let restored = upload();
+        assert_eq!(refresh("done", "@item")["art"], restored.path());
     }
     #[test]
     fn galleries_and_pictures_name_only_their_senders_own_uploads() {

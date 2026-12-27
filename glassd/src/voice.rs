@@ -1295,16 +1295,23 @@ impl Session {
         let Ok(id) = self.widgets.resolve(&name) else { return false };
         let args = json!({"target": id, "action": "show", "slot": slot}).to_string();
         let result = self.tools().run("configure_widget", &args).await;
-        if result != "Done." {
+        // saved behind a full-screen view is still saved: leaving that to the model configured the
+        // same widget twice and stalled him through both confirmations
+        let speakable = corner_move_speakable(&result);
+        if result != "Done." && !speakable {
             tracing::info!("corner move of {id} to {slot}: {result}; the model takes it");
             return false;
         }
-        let tools_log = vec![json!({"name": "configure_widget", "args": args, "result": result})];
-        self.log_turn(json!({"path": "rule: corner move", "reply": "", "tools": tools_log}));
+        let tools_log = vec![json!({"name": "configure_widget", "args": args, "result": result.clone()})];
+        self.log_turn(json!({"path": "rule: corner move", "reply": if speakable { &result } else { "" }, "tools": tools_log}));
         let heard = self.turn.0.clone();
         self.history.extend(rule_history(&heard, &tools_log, None, None, &[]));
-        let (pcm, rate) = Audio::chirp(true);
-        self.audio.play_alert(&pcm, rate);
+        if speakable {
+            self.speak_lines(vec![result]).await;
+        } else {
+            let (pcm, rate) = Audio::chirp(true);
+            self.audio.play_alert(&pcm, rate);
+        }
         self.finish_with(None);
         true
     }
@@ -1343,7 +1350,9 @@ impl Session {
                 tracing::warn!("rule tool {tool}: {result}");
                 lines.push("Sorry, I couldn't do that right now.".into());
             } else if !result.is_empty() {
-                lines.push(result);
+                // a fixed command has no model to hand the display's notes to, so speak the reason
+                // and drop what follows it
+                lines.push(agent::spoken_part(&result).to_string());
             }
         }
         if rule.say.is_none() && rule.tool.is_none() && rule.mode.is_some() {
@@ -2130,12 +2139,41 @@ pub async fn agent_loop(
     })
 }
 
+/// A corner move worth speaking straight from the rule path: the glass saved it where he asked and
+/// only drew it behind a full-screen view. Every other omission reason carries an instruction meant
+/// for the model ("offer to make room", "say so, and offer"), and those must never reach the
+/// speaker, so they still go to the model to be turned into a sentence.
+fn corner_move_speakable(result: &str) -> bool {
+    result.starts_with("Saved, but it isn't showing: covered by ") && agent::spoken_part(result) == result
+}
+
 /// What she says for a turn whose words were held because he asked for something: her own
 /// words once a tool really ran, the failure if it didn't work, and never a "done" for nothing.
 fn held_reply(held: &str, log: &[Value], asked_for: &str) -> String {
     let held = held.trim();
     if let Some(bad) = log.iter().filter_map(|t| t["result"].as_str()).find(|r| agent::action_failed(r)) {
         return format!("That didn't work: {}", bad.trim_start_matches("error:").trim());
+    }
+    // Saved somewhere the glass can't show it: her own words tend to promise it is visible, and
+    // that is the complaint (#72). The display's own reason is the honest line, and it isn't a
+    // failure, so it goes without the "that didn't work" front. The last word on the widget wins: a
+    // dismiss or a later move that took clears an earlier cover, and only the display's sentence is
+    // spoken, since the notes that follow it belong to the model.
+    let mut covered: Option<&str> = None;
+    for t in log {
+        let r = t["result"].as_str().unwrap_or_default();
+        if r.starts_with("Saved, but it isn't showing: covered by ") {
+            covered = Some(r);
+        } else if matches!(
+            t["name"].as_str(),
+            Some("dismiss_screen") | Some("configure_widget") | Some("hide_widget")
+        ) && !agent::action_failed(r)
+        {
+            covered = None;
+        }
+    }
+    if let Some(hidden) = covered {
+        return agent::spoken_part(hidden).to_string();
     }
     if !log.is_empty() {
         return if held.is_empty() { "Done.".into() } else { held.into() };
@@ -2482,6 +2520,45 @@ mod tests {
         assert_eq!(held_reply("", &ok, "move it to the center"), "Done.");
         let bad = [json!({"name": "configure_widget", "args": "{}", "result": "error: slot must be top-left"})];
         assert_eq!(held_reply("Moved it.", &bad, "move it to the center"), "That didn't work: slot must be top-left");
+        let hidden = "Saved, but it isn't showing: covered by the picture.";
+        let covered = [json!({"name": "configure_widget", "args": "{}", "result": hidden})];
+        // it did save, so say where it landed and that the view hides it, never "that didn't work"
+        assert_eq!(held_reply("It's showing.", &covered, "pin the weather"), hidden);
+        assert_eq!(held_reply("", &covered, "pin the weather"), hidden);
+
+        // only a cover is spoken straight from the corner rule; a crowded spot carries the model's
+        // own instructions, and saying those aloud is a bug of its own
+        assert!(corner_move_speakable(hidden));
+        assert!(!corner_move_speakable(
+            "Saved, but it isn't showing: no room on the shelf: forecast (wide, pinned) takes it. Offer to make room (a smaller size, or hiding or unpinning what's there)."
+        ));
+        assert!(!corner_move_speakable(
+            "Saved, but it isn't showing: covered by the picture. To make room, these pinned widgets stopped showing: clock (wide, pinned). Say so, and offer: unpin or hide one, make one smaller, or rotate them in one corner (rotate_widgets)."
+        ));
+        assert!(!corner_move_speakable(
+            "Saved. It's on the main screen right now, so its corner stays empty; it goes back there when that view clears."
+        ));
+        assert!(!corner_move_speakable("Done."));
+
+        // the same combined string in the held reply: the cover sentence only, never the notes
+        let bumped = "Saved, but it isn't showing: covered by the picture. To make room, these pinned widgets stopped showing: clock (wide, pinned). Say so, and offer: unpin or hide one, make one smaller, or rotate them in one corner (rotate_widgets).";
+        let mixed = [json!({"name": "configure_widget", "args": "{}", "result": bumped})];
+        assert_eq!(held_reply("It's showing.", &mixed, "pin the clock"), hidden);
+        // a later call that clears the cover is the one she reports
+        let cleared = [
+            json!({"name": "configure_widget", "args": "{}", "result": bumped}),
+            json!({"name": "dismiss_screen", "args": "{}", "result": "Done."}),
+        ];
+        assert_eq!(held_reply("", &cleared, "pin the clock"), "Done.");
+        // a later move that took clears the earlier cover, and a confirmed "Done." makes a claim
+        // that it is showing true, so her own words stand again
+        let moved = [
+            json!({"name": "configure_widget", "args": "{}", "result": bumped}),
+            json!({"name": "configure_widget", "args": "{}", "result": hidden}),
+            json!({"name": "configure_widget", "args": "{}", "result": "Done."}),
+        ];
+        assert_eq!(held_reply("", &moved, "pin the clock"), "Done.");
+        assert_eq!(held_reply("It's showing.", &moved, "pin the clock"), "It's showing.");
     }
 
     #[test]

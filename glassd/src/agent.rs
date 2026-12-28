@@ -40,7 +40,7 @@ pub const TOOL_RULES: &str = "You act through tools. Whenever the user asks you 
     a change worked, and before answering when Patrick says he sees something you don't know about; never argue \
     about the screen, and never claim something is showing unless a tool result or get_screen says so. \
     Full screen fills the glass (full screen, main screen, main view, or front and center): \
-    show_widget, show_picture, show_look (your built-in looks: orb, clock, ghost), or the video tool's full_screen; dismiss_screen clears it. \
+    show_widget, show_picture, show_look (your built-in looks: orb, clock, ghost), or the video tool's full_screen; art_slideshow runs the endless art gallery; dismiss_screen clears it. \
     The resting screen has places for widgets, all configure_widget's slot: the four corners; the shelf low \
     on the glass, whole (whole-shelf) or in halves (left-shelf, right-shelf); and the center, the tall place \
     over the shelf (center). The clock rests in the center, or the music while it plays, until a \
@@ -587,7 +587,7 @@ pub const CORE_TOOLS: [&str; 35] = [
 /// Where each tool sits in her offer. The model reads the list in order, and the descriptions
 /// lean on each other ("not the Sonos: that's the music tool"), so the order the evals were tuned
 /// against holds whichever plugins are installed; a tool not named here (an MCP server's) goes last.
-const OFFER_ORDER: [&str; 42] = [
+const OFFER_ORDER: [&str; 43] = [
     "get_center",
     "configure_center",
     "show_widget",
@@ -617,6 +617,7 @@ const OFFER_ORDER: [&str; 42] = [
     "run_saved_scene",
     "show_picture",
     "wikipedia",
+    "art_slideshow",
     "get_weather",
     "remember",
     "edit_memory",

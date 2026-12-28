@@ -91,6 +91,21 @@ tool = "show_widget"
 args = { target = "all" }
 exact = true
 
+# art gallery mode: the endless public-domain slideshow (gallery.rs). Phrases here only start it;
+# stop words keep "end the art gallery" off this rule, and a plain dismiss ends it too (the
+# pictures plugin watches the display feed, so the generic close-the-screen rules work as-is).
+[[rule]]
+match = ["art gallery mode", "art gallery", "art slideshow", "start an art slideshow", "start the art slideshow"]
+tool = "art_slideshow"
+args = { action = "start" }
+kill_words = ["don't", "dont", "not", "never", "no", "stop", "end", "off", "close", "hide", "dismiss", "cancel", "quit", "pause"]
+
+[[rule]]
+match = ["stop the slideshow", "stop the art slideshow", "stop the art gallery", "stop art gallery mode", "end the slideshow", "end the art slideshow", "end the art gallery", "end art gallery mode", "stop the gallery", "end the gallery", "quit the slideshow", "quit the gallery"]
+tool = "art_slideshow"
+args = { action = "stop" }
+kill_words = ["don't", "dont", "not", "never", "no", "start", "begin"]
+
 # web pages: closing is instant; showing one goes to the model, which knows the saved names
 [[rule]]
 match = ["close the dashboard", "close the page", "close the web page", "close the website", "take down the dashboard", "hide the dashboard", "close grafana"]

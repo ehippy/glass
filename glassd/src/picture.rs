@@ -50,11 +50,11 @@ fn plain_http() -> &'static reqwest::Client {
 
 /// One picture found: where it is, what to call it, whose it is, and the page it came from.
 #[derive(Debug, PartialEq)]
-struct Found {
-    url: String,
-    caption: String,
-    credit: String,
-    source: String,
+pub(crate) struct Found {
+    pub(crate) url: String,
+    pub(crate) caption: String,
+    pub(crate) credit: String,
+    pub(crate) source: String,
 }
 
 /// A title that's really a file name, made readable: "Red_fox (3 of 3).jpg" -> "Red fox (3 of 3)".
@@ -347,6 +347,26 @@ async fn art_institute(subject: &str) -> anyhow::Result<Vec<Found>> {
     ))
 }
 
+/// One page of the museum's public-domain works for the endless gallery (see gallery.rs): the
+/// same public-domain search as `art_institute`, but with no subject and a page number to read.
+/// Returns the works that have pictures and the number of pages the search spans.
+pub(crate) async fn public_domain_art(page: u32) -> anyhow::Result<(Vec<Found>, u32)> {
+    let page = page.to_string();
+    let data = get(
+        AIC,
+        &[
+            ("q", ""),
+            ("query[term][is_public_domain]", "true"),
+            ("fields", "id,title,artist_title,image_id"),
+            ("limit", "50"),
+            ("page", &page),
+        ],
+    )
+    .await?;
+    let pages = data["pagination"]["total_pages"].as_u64().unwrap_or(0) as u32;
+    Ok((aic_pictures(&data), pages))
+}
+
 async fn nasa(subject: &str) -> anyhow::Result<Vec<Found>> {
     Ok(nasa_pictures(&get(NASA, &[("q", subject), ("media_type", "image")]).await?))
 }
@@ -473,6 +493,15 @@ mod tests {
         let n = json!({"collection":{"items":[{"data":[{"title":"Pillars","nasa_id":"PIA1"}],
             "links":[{"href":"https://n/PIA1/PIA1~thumb.jpg","render":"image"}]}]}});
         assert_eq!(nasa_pictures(&n)[0].url, "https://n/PIA1/PIA1~large.jpg");
+    }
+
+    #[tokio::test]
+    #[ignore = "uses the Art Institute of Chicago"]
+    async fn a_public_domain_page_arrives_paged() {
+        let (works, pages) = public_domain_art(7).await.unwrap();
+        assert!(!works.is_empty(), "a middle page of the public-domain collection has works");
+        assert!(works.iter().all(|w| w.url.starts_with("https://www.artic.edu/iiif/")), "{works:?}");
+        assert!(pages > 100, "the search spans the collection: {pages} pages");
     }
 
     #[test]

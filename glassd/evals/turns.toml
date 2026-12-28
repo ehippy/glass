@@ -1062,3 +1062,32 @@ route = "model"
 [[case]]
 say = "Show the weather widget in the top left."
 route = "rule: pin the weather in the top left"
+
+# ---- art gallery mode (household issue #12): instant start and stop; a plain "show some art"
+# stays a single picture through the model, and negations never reach the acting rules
+[[case]]
+say = "Albedo, art gallery mode."
+route = "rule: art gallery mode"
+[[case]]
+say = "start an art slideshow"
+route = "rule: art gallery mode"
+[[case]]
+say = "art gallery"
+route = "rule: art gallery mode"
+[[case]]
+say = "stop the slideshow"
+route = "rule: stop the slideshow"
+[[case]]
+say = "end the art gallery"
+route = "rule: stop the slideshow"
+[[case]]
+say = "don't start an art slideshow"
+route = "model"
+tools = []
+[[case]]
+say = "don't stop the slideshow"
+route = "model"
+tools = []
+[[case]]
+say = "show some art"
+route = "model"

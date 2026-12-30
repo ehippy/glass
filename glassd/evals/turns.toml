@@ -473,6 +473,29 @@ route = "rule: turn off the video"
 say = "Pause the Sonos"
 route = "rule: pause the sonos"
 [[case]]
+say = "Play some music on the Sonos"
+route = "rule: play music on the sonos"
+[[case]]
+say = "Start the music on sonos"
+route = "rule: play music on the sonos"
+[[case]]
+say = "Albedo, put some music on the Sonos"
+route = "rule: play music on the sonos"
+[[case]]
+say = "Start the music on the Sonos in the kitchen"
+route = "model"
+tools = ["music"]
+[[case]]
+say = "Play mint on the Sonos"
+route = "model"
+tools = ["music"]
+[[case]]
+say = "Play some music"
+route = "model"
+[[case]]
+say = "Don't play music on the sonos"
+route = "model"
+[[case]]
 say = "Turn up the kitchen"
 route = "model"
 tools = ["music"]

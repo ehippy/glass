@@ -149,9 +149,12 @@ timezone = "America/New_York"
 
 [sonos]
 # What the house's Sonos speakers play, on the now-playing widget, and music by voice ("pause",
-# "skip this song", "turn it up", "pause the kitchen music"). Local network only, no account.
+# "skip this song", "turn it up", "pause the kitchen music", "play some music on the Sonos").
+# Local network only, no account. "start" plays a favorite: name one for the bare ask below,
+# or the first playlist favorite plays.
 enabled = true
 room = "Bedroom"      # prefer the group containing Bedroom on the mirror
+# favorite = "Chill"  # what a bare "play some music on the Sonos" starts (a favorite's name)
 # speakers = ["192.168.1.40"]   # only if discovery can't find them (multicast blocked)
 poll_seconds = 5
 

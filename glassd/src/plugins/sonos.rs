@@ -24,10 +24,11 @@ impl Plugin for Sonos {
     fn tools(&self) -> Vec<Tool> {
         vec![Tool::new(json!({"type": "function", "function": {
             "name": "music",
-            "description": "The house's Sonos speakers, ONLY when the request says Sonos or names a room (pause the Sonos, turn up the kitchen, what's playing in the office): what's playing (now), pause, play (resume), next, previous, volume_up, volume_down, or volume with a level 0 to 100. A bare pause or skip, even 'pause the music', means the mirror's video (the video tool), and bare volume or louder the mirror's speaker (the volume tool), never the Sonos. Said Sonos with no room: the music on the mirror's widget. Pass room only when one was named.",
+            "description": "The house's Sonos speakers, ONLY when the request says Sonos or names a room (pause the Sonos, turn up the kitchen, what's playing in the office, play some music): what's playing (now), pause, play (resume what a room already holds), start (begin music fresh, from a favorite or Spotify playlist it can name in `name`), next, previous, volume_up, volume_down, or volume with a level 0 to 100. A bare pause or skip, even 'pause the music', means the mirror's video (the video tool), and bare volume or louder the mirror's speaker (the volume tool), never the Sonos. Said Sonos with no room: the music on the mirror's widget. Pass room only when one was named.",
             "parameters": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["now", "pause", "play", "next", "previous", "volume_up", "volume_down", "volume"]},
+                "action": {"type": "string", "enum": ["now", "pause", "play", "start", "next", "previous", "volume_up", "volume_down", "volume"]},
                 "room": {"type": "string", "description": "A Sonos room, e.g. kitchen"},
+                "name": {"type": "string", "description": "For start: a favorite or playlist to play, when one was named"},
                 "level": {"type": "number"}
             }, "required": ["action"]}
         }})).quiet(Quiet::except(&["now"])).lookup()]
@@ -35,7 +36,14 @@ impl Plugin for Sonos {
 
     fn call<'a>(&'a self, _turn: &'a Tools, _tool: &'a str, args: &'a Value) -> BoxFuture<'a, String> {
         Box::pin(async move {
-            self.0.act(args["action"].as_str().unwrap_or("now"), args["room"].as_str(), args["level"].as_f64()).await
+            self.0
+                .act(
+                    args["action"].as_str().unwrap_or("now"),
+                    args["room"].as_str(),
+                    args["level"].as_f64(),
+                    args["name"].as_str(),
+                )
+                .await
         })
     }
 

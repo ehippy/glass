@@ -10,6 +10,10 @@ the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` head
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
 
+## 2026-12-30
+
+- The art gallery reaches the museum's whole collection, so asking for an art slideshow opens the gallery instead of reporting the museum didn't answer
+
 ## 2026-12-29
 
 - You can say play some music on the Sonos and she starts your favorites playing, by name or on her own

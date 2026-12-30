@@ -15,6 +15,9 @@ const WIKIPEDIA: &str = "https://en.wikipedia.org/w/api.php";
 const COMMONS: &str = "https://commons.wikimedia.org/w/api.php";
 const OPENVERSE: &str = "https://api.openverse.org/v1/images/";
 const AIC: &str = "https://api.artic.edu/api/v1/artworks/search";
+/// The whole collection as a plain listing. The search endpoint refuses to page past about twenty
+/// pages and the endless gallery lives past that; the listing serves any page there is.
+const AIC_LISTING: &str = "https://api.artic.edu/api/v1/artworks";
 const NASA: &str = "https://images-api.nasa.gov/search";
 /// Wikimedia's thumbnail width asked for: as wide as the glass is tall is plenty.
 const WIDTH: &str = "1600";
@@ -347,24 +350,35 @@ async fn art_institute(subject: &str) -> anyhow::Result<Vec<Found>> {
     ))
 }
 
-/// One page of the museum's public-domain works for the endless gallery (see gallery.rs): the
-/// same public-domain search as `art_institute`, but with no subject and a page number to read.
-/// Returns the works that have pictures and the number of pages the search spans.
+/// One page of public-domain works for the endless gallery (see gallery.rs): a slice of the
+/// museum's whole-collection listing, keeping the public-domain works (the listing serves the
+/// pages the search refuses to page to). Returns the works with pictures and the number of pages
+/// the listing spans.
 pub(crate) async fn public_domain_art(page: u32) -> anyhow::Result<(Vec<Found>, u32)> {
     let page = page.to_string();
     let data = get(
-        AIC,
+        AIC_LISTING,
         &[
-            ("q", ""),
-            ("query[term][is_public_domain]", "true"),
-            ("fields", "id,title,artist_title,image_id"),
+            ("fields", "id,title,artist_title,image_id,is_public_domain"),
             ("limit", "50"),
             ("page", &page),
         ],
     )
     .await?;
     let pages = data["pagination"]["total_pages"].as_u64().unwrap_or(0) as u32;
-    Ok((aic_pictures(&data), pages))
+    Ok((aic_pictures(&json!({ "data": public_domain_only(&data) })), pages))
+}
+
+/// A listing page's rows narrowed to public-domain works; in-copyright ones never reach the
+/// drawer. Rows without pictures drop out downstream, as they do for a search page.
+fn public_domain_only(page: &Value) -> Vec<Value> {
+    page["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|work| work["is_public_domain"].as_bool().unwrap_or(false))
+        .cloned()
+        .collect()
 }
 
 async fn nasa(subject: &str) -> anyhow::Result<Vec<Found>> {
@@ -499,9 +513,23 @@ mod tests {
     #[ignore = "uses the Art Institute of Chicago"]
     async fn a_public_domain_page_arrives_paged() {
         let (works, pages) = public_domain_art(7).await.unwrap();
-        assert!(!works.is_empty(), "a middle page of the public-domain collection has works");
+        assert!(!works.is_empty(), "a middle page of the collection has public-domain works");
         assert!(works.iter().all(|w| w.url.starts_with("https://www.artic.edu/iiif/")), "{works:?}");
-        assert!(pages > 100, "the search spans the collection: {pages} pages");
+        assert!(pages > 100, "the listing spans the collection: {pages} pages");
+    }
+
+    #[test]
+    fn a_collection_page_keeps_only_public_domain_works() {
+        let page = json!({"data": [
+            {"id": 1, "title": "Water Lilies", "artist_title": "Claude Monet", "image_id": "abc", "is_public_domain": true},
+            {"id": 2, "title": "A Modern Thing", "image_id": "def", "is_public_domain": false},
+            {"id": 3, "title": "Undated Gift", "is_public_domain": true},
+        ]});
+        let kept: Vec<u64> = public_domain_only(&page)
+            .iter()
+            .map(|work| work["id"].as_u64().unwrap())
+            .collect();
+        assert_eq!(kept, vec![1, 3], "in-copyright rows don't reach the drawer; a pictureless public-domain row does, and drops as it always has");
     }
 
     #[test]

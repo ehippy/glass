@@ -499,6 +499,15 @@ route = "model"
 say = "Start the music on sonos please"
 route = "model"
 [[case]]
+say = "Play music on Spotify"
+route = "rule: play music on the sonos"
+[[case]]
+say = "Play the music on Sonos"
+route = "rule: play music on the sonos"
+[[case]]
+say = "Play music on the Spotify app downstairs"
+route = "model"
+[[case]]
 say = "Play some music"
 route = "model"
 [[case]]

@@ -182,9 +182,12 @@ async fn start_favorite(
     let pick = match pick_favorite(&favs, want, default) {
         Ok(Some(p)) => p,
         Ok(None) => anyhow::bail!("nothing to start"),
+        // an ambiguous reading already came back with its candidates; only a name that fit
+        // nothing gets the wider list, and it is honest about being a list of some
+        Err(why) if why.starts_with("more than one") => anyhow::bail!("{why}"),
         Err(why) => {
             let list: Vec<&str> = favs.iter().take(6).map(|f| f.name.as_str()).collect();
-            anyhow::bail!("{why}; the favorites are {}", list.join(", "));
+            anyhow::bail!("{why}; some of the favorites are {}", list.join(", "));
         }
     };
     // playOnCompletion is what makes a stopped room play, not just load: verified against the
@@ -265,7 +268,17 @@ fn rustls_client_config() -> rustls::ClientConfig {
         }
         fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
             use rustls::SignatureScheme::*;
-            vec![RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512, ECDSA_NISTP256_SHA256, ED25519]
+            // TLS 1.3 forbids PKCS#1 in the handshake, so offer RSA-PSS beside the rest
+            vec![
+                RSA_PKCS1_SHA256,
+                RSA_PKCS1_SHA384,
+                RSA_PKCS1_SHA512,
+                RSA_PSS_SHA256,
+                RSA_PSS_SHA384,
+                RSA_PSS_SHA512,
+                ECDSA_NISTP256_SHA256,
+                ED25519,
+            ]
         }
     }
     rustls::ClientConfig::builder()

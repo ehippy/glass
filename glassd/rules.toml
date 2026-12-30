@@ -652,7 +652,8 @@ args = { action = "now" }
 match = ["play music on the sonos", "play music on sonos", "play some music on the sonos", "play some music on sonos",
          "start the music on the sonos", "start the music on sonos", "start music on the sonos", "start music on sonos",
          "start some music on the sonos", "start some music on sonos", "put some music on the sonos", "put music on the sonos",
-         "play something on the sonos", "put something on the sonos", "play spotify", "start spotify"]
+         "play something on the sonos", "put something on the sonos", "play spotify", "start spotify",
+         "play music on spotify", "play some music on spotify", "play the music on sonos", "play the music on the sonos"]
 exact = true
 tool = "music"
 args = { action = "start" }
@@ -731,6 +732,9 @@ args = { action = "pause" }
 match = ["resume the music", "resume music", "resume it", "resume the video", "resume the show", "play the music", "play music", "keep playing"]
 tool = "media"
 args = { action = "play" }
+# "play the music on sonos" is the speakers, not the mirror's video: the two-word slack must
+# not let this rule swallow a named speaker, and the start rule above is checked before it
+kill_words = ["sonos", "spotify"]
 
 [[rule]]
 match = ["next song", "skip this song", "skip the song", "skip song", "next track", "next episode", "skip this one"]

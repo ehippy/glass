@@ -6,13 +6,13 @@ trailing period, no abbreviations (the voice reads every word as written), nothi
 only makes sense on GitHub.
 
 The convention: whoever ships a change to the mirror adds or extends a bullet for it in
-the same pull request, under the day it goes live (or a new `## 2026-12-30
-
-- The art gallery picks its paintings out of the museum's whole collection listing instead of a search that stops answering after twenty pages, so "start an art slideshow" opens the gallery instead of reporting that the museum didn't answer
-
-## YYYY-MM-DD` heading if
+the same pull request, under the day it goes live (or a new `## YYYY-MM-DD` heading if
 it's the first change that day). Internal work (CI, gates, refactors) gets a bullet only
 when it changes something he can notice or ask about.
+
+## 2026-12-30
+
+- The art gallery reaches the museum's whole collection, so asking for an art slideshow opens the gallery instead of reporting the museum didn't answer
 
 ## 2026-12-29
 

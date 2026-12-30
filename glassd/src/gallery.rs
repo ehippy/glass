@@ -24,8 +24,8 @@ const SLIDE_SECS: u64 = 45;
 /// How long to wait when the museum can't be reached: the current painting stays up meanwhile,
 /// because the gallery never gives itself up to ambient.
 const RETRY_SECS: u64 = 20;
-/// The public-domain search spans about twelve hundred pages of fifty; stay a little short of the
-/// end so a random page never lands past the last work.
+/// The collection listing spans about twenty-seven hundred pages of fifty; drawing from the first
+/// twelve hundred still wanders through sixty thousand works and never asks past the last one.
 const MAX_PAGES: u32 = 1200;
 /// Works remembered across pages, so one long evening of paintings doesn't repeat itself.
 const REMEMBERED: usize = 900;

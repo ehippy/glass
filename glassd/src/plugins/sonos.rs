@@ -24,14 +24,14 @@ impl Plugin for Sonos {
     fn tools(&self) -> Vec<Tool> {
         vec![Tool::new(json!({"type": "function", "function": {
             "name": "music",
-            "description": "The house's Sonos speakers, ONLY when the request says Sonos or names a room (pause the Sonos, turn up the kitchen, what's playing in the office, play some music): what's playing (now), pause, play (resume what a room already holds), start (begin music fresh, from a favorite or Spotify playlist it can name in `name`), next, previous, volume_up, volume_down, or volume with a level 0 to 100. A bare pause or skip, even 'pause the music', means the mirror's video (the video tool), and bare volume or louder the mirror's speaker (the volume tool), never the Sonos. Said Sonos with no room: the music on the mirror's widget. Pass room only when one was named.",
+            "description": "The house's Sonos speakers, ONLY when the request says Sonos or names a room (pause the Sonos, turn up the kitchen, what's playing in the office, play some music on the Sonos): what's playing (now), pause, play (resume what a room already holds), start (begin music fresh, from a favorite or Spotify playlist it can name in `name`), next, previous, volume_up, volume_down, or volume with a level 0 to 100. A bare pause or skip, even 'pause the music', means the mirror's video (the video tool), and bare volume or louder the mirror's speaker (the volume tool), never the Sonos. Said Sonos with no room: the music on the mirror's widget. Pass room only when one was named.",
             "parameters": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["now", "pause", "play", "start", "next", "previous", "volume_up", "volume_down", "volume"]},
                 "room": {"type": "string", "description": "A Sonos room, e.g. kitchen"},
                 "name": {"type": "string", "description": "For start: a favorite or playlist to play, when one was named"},
                 "level": {"type": "number"}
             }, "required": ["action"]}
-        }})).quiet(Quiet::except(&["now"])).lookup()]
+        }})).quiet(Quiet::except(&["now", "start"])).lookup()]
     }
 
     fn call<'a>(&'a self, _turn: &'a Tools, _tool: &'a str, args: &'a Value) -> BoxFuture<'a, String> {
@@ -45,6 +45,15 @@ impl Plugin for Sonos {
                 )
                 .await
         })
+    }
+
+    fn vocabulary_cues(&self) -> Vec<String> {
+        ["sonos", "spotify", "favorites"].map(String::from).to_vec()
+    }
+
+    /// Favorite names, so Whisper is primed to hear them: "mint" is not a word otherwise.
+    fn vocabulary(&self) -> Vec<crate::vocabulary::Entry> {
+        self.0.favorite_entries()
     }
 
     fn widget_names(&self) -> Vec<WidgetName> {

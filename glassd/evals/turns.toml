@@ -490,6 +490,15 @@ say = "Play mint on the Sonos"
 route = "model"
 tools = ["music"]
 [[case]]
+say = "Play Spotify chill mix"
+route = "model"
+[[case]]
+say = "Play music on the Sonos downstairs"
+route = "model"
+[[case]]
+say = "Start the music on sonos please"
+route = "model"
+[[case]]
 say = "Play some music"
 route = "model"
 [[case]]

@@ -645,17 +645,18 @@ tool = "music"
 args = { action = "now" }
 
 # starting music fresh (the room holds nothing, or he wants his favorites): he names Sonos or
-# Spotify, so a bare "play some music" stays with the model, which reads the room. Naming a
-# playlist ("play mint on the sonos") is longer than these phrases and also goes to the model.
+# Spotify in full, so a bare "play some music" — or anything with a room, a playlist or a detail
+# around it ("play spotify chill mix", "play music on the sonos downstairs") — stays with the
+# model, which reads the room and fills room/name instead of a rule guessing.
 [[rule]]
 match = ["play music on the sonos", "play music on sonos", "play some music on the sonos", "play some music on sonos",
          "start the music on the sonos", "start the music on sonos", "start music on the sonos", "start music on sonos",
          "start some music on the sonos", "start some music on sonos", "put some music on the sonos", "put music on the sonos",
          "play something on the sonos", "put something on the sonos", "play spotify", "start spotify"]
+exact = true
 tool = "music"
 args = { action = "start" }
 kill_words = ["don't", "dont", "not", "never", "no", "stop", "pause", "resume", "quieter", "louder"]
-push_after = ["and"]
 
 [[rule]]
 match = ["pause the sonos", "pause sonos", "stop the sonos", "sonos pause", "sonos stop"]

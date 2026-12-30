@@ -55,25 +55,53 @@ pub struct Favorite {
     pub kind: String,
 }
 
-/// Pick the favorite a request means: the name as said (exactly first, then a reading of it),
-/// else the household's named default, else the first playlist, else nothing to play.
-fn pick_favorite<'a>(favs: &'a [Favorite], want: Option<&str>, default: &str) -> Option<&'a Favorite> {
-    let norm = |s: &str| s.to_lowercase().trim().trim_start_matches("the ").to_string();
-    let named = |name: &str| {
-        let name = norm(name);
-        favs.iter()
-            .find(|f| norm(&f.name) == name)
-            .or_else(|| favs.iter().find(|f| norm(&f.name).contains(&name) || name.contains(&norm(&f.name))))
+/// Words of a favorite's name: lowercased, non-alphanumeric dropped.
+fn name_words(s: &str) -> Vec<String> {
+    s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+/// Whether a reading fits a favorite's name: exactly, or the reading's words all in it, or
+/// (only when the favorite's name runs to two words or more) its words all in the reading. A
+/// one-word favorite must be said exactly, so "christmas music" never starts a favorite called
+/// "Music" and "rap" never starts "Trap Hits".
+fn name_fits(want: &[String], fav: &[String]) -> bool {
+    !want.is_empty()
+        && !fav.is_empty()
+        && (want == fav
+            || want.iter().all(|w| fav.contains(w))
+            || (fav.len() >= 2 && fav.iter().all(|w| want.contains(w))))
+}
+
+fn fav_list(favs: &[&Favorite]) -> String {
+    favs.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")
+}
+
+/// Pick the favorite a request means: the name as said, exactly first then a reading of it.
+/// The bare ask takes the household's named default, else the first Spotify playlist, else the
+/// first favorite. Err is what to read back instead of starting: an ambiguous name is never
+/// guessed here — he hears the candidates and says one.
+fn pick_favorite<'a>(favs: &'a [Favorite], want: Option<&str>, default: &str) -> Result<Option<&'a Favorite>, String> {
+    let fits = |ask: &str| -> Vec<&Favorite> {
+        let want = name_words(ask);
+        favs.iter().filter(|f| name_fits(&want, &name_words(&f.name))).collect()
     };
     if let Some(want) = want.filter(|w| !w.trim().is_empty()) {
-        return named(want);
+        return match fits(want).as_slice() {
+            [] => Err(format!("no favorite called {want}")),
+            [one] => Ok(Some(one)),
+            many => Err(format!("more than one favorite fits {want}: {}", fav_list(many))),
+        };
     }
     if !default.is_empty() {
-        if let Some(f) = named(default) {
-            return Some(f);
+        match fits(default).as_slice() {
+            [one] => return Ok(Some(one)),
+            many if many.len() > 1 => {
+                return Err(format!("more than one favorite fits {default}: {}", fav_list(many)));
+            }
+            _ => {}
         }
     }
-    favs.iter().find(|f| f.service.eq_ignore_ascii_case("spotify") && f.kind == "PLAYLIST").or(favs.first())
+    Ok(favs.iter().find(|f| f.service.eq_ignore_ascii_case("spotify") && f.kind == "PLAYLIST").or(favs.first()))
 }
 
 /// The Control API group a UPnP group means: the Control API names a group after its
@@ -123,26 +151,44 @@ async fn control_open(ip: &str, room: &str) -> anyhow::Result<(Control, Vec<Favo
 
 /// Start a favorite playing in a room: the speaker resolves the music service itself, so this
 /// needs no account or key of ours. `room` is the group's own name (its coordinator's room).
-/// Returns what it started, for the spoken reply.
-async fn start_favorite(ip: &str, room: &str, want: Option<&str>, default: &str) -> anyhow::Result<String> {
+/// Returns what it started, for the spoken reply, and caches the favorites it listed on the way
+/// for the speech vocabulary.
+async fn start_favorite(
+    ip: &str,
+    room: &str,
+    want: Option<&str>,
+    default: &str,
+    cache: &Mutex<Vec<Favorite>>,
+) -> anyhow::Result<String> {
     let (mut ws, favs, gid, hh) = control_open(ip, room).await?;
+    *cache.lock().unwrap() = favs.clone();
     if favs.is_empty() {
         anyhow::bail!("the Sonos has no favorites to start");
     }
-    let Some(pick) = pick_favorite(&favs, want, default) else {
-        let names: Vec<&str> = favs.iter().take(6).map(|f| f.name.as_str()).collect();
-        match want.filter(|w| !w.trim().is_empty()) {
-            Some(want) => anyhow::bail!("no favorite called {want}; the favorites are {}", names.join(", ")),
-            None => anyhow::bail!("nothing to start"),
+    let pick = match pick_favorite(&favs, want, default) {
+        Ok(Some(p)) => p,
+        Ok(None) => anyhow::bail!("nothing to start"),
+        Err(why) => {
+            let list: Vec<&str> = favs.iter().take(6).map(|f| f.name.as_str()).collect();
+            anyhow::bail!("{why}; the favorites are {}", list.join(", "));
         }
     };
-    let (head, body) =
-        ws.call("favorites:1", "loadFavorite", json!({"favoriteId": pick.id}), Some(&gid), Some(&hh)).await?;
+    // playOnCompletion is what makes a stopped room play, not just load: verified against the
+    // speakers themselves (without the flag the transport stays STOPPED after a successful load).
+    let (head, body) = ws
+        .call(
+            "favorites:1",
+            "loadFavorite",
+            json!({"favoriteId": pick.id, "playOnCompletion": true}),
+            Some(&gid),
+            Some(&hh),
+        )
+        .await?;
     if !head.get("success").and_then(Value::as_bool).unwrap_or(false) {
         let why = body.get("reason").and_then(Value::as_str).unwrap_or("the speaker refused");
         anyhow::bail!("{why}");
     }
-    Ok(format!("{} from {}", pick.name, pick.service))
+    Ok(if pick.service.is_empty() { pick.name.clone() } else { format!("{} from {}", pick.name, pick.service) })
 }
 
 /// One call to a player's local Control API: its cloud app protocol, served on the LAN over a
@@ -281,11 +327,34 @@ pub struct Sonos {
     /// The favorite a bare "start the music" plays, when the house has named one.
     favorite: String,
     state: Arc<Mutex<State>>,
+    /// Last favorites list seen, for the speech vocabulary (a start refreshes it).
+    favorites: Arc<Mutex<Vec<Favorite>>>,
 }
 
 impl Sonos {
     pub fn new(cfg: &config::Sonos) -> Self {
-        Self { room: cfg.room.clone(), favorite: cfg.favorite.clone(), state: Default::default() }
+        Self {
+            room: cfg.room.clone(),
+            favorite: cfg.favorite.clone(),
+            state: Default::default(),
+            favorites: Default::default(),
+        }
+    }
+
+    /// Favorite names for the speech vocabulary, so Whisper is primed to hear them. A cached
+    /// snapshot, no network: vocabulary hooks also run in places with no runtime.
+    pub fn favorite_entries(&self) -> Vec<crate::vocabulary::Entry> {
+        self.favorites
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|f| crate::vocabulary::Entry {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                aliases: Vec::new(),
+                pronunciation: None,
+            })
+            .collect()
     }
 
     fn groups(&self) -> Vec<Group> {
@@ -350,7 +419,7 @@ impl Sonos {
                 Ok(g) => g,
                 Err(e) => return format!("error: {e}"),
             };
-            return match start_favorite(&group.ip, &group.name, name, &self.favorite).await {
+            return match start_favorite(&group.ip, &group.name, name, &self.favorite, &self.favorites).await {
                 Ok(what) => format!("Starting {what} in {}.", group.rooms[0]),
                 Err(e) => format!("error: {e}"),
             };
@@ -451,6 +520,13 @@ pub async fn run(cfg: config::Sonos, sonos: Sonos, widgets: Widgets) {
     // widgets left by a glassd that stopped while music played
     for w in widgets.list(SOURCE) {
         widgets.delete(SOURCE, &w.id);
+    }
+    // the favorites are speech vocabulary before anyone asks to start one: list them once, quietly
+    if let Ok(group) = sonos.target(None) {
+        match control_open(&group.ip, &group.name).await {
+            Ok((_, favs, _, _)) => *sonos.favorites.lock().unwrap() = favs,
+            Err(e) => tracing::debug!("sonos favorites for the vocabulary: {e}"),
+        }
     }
     let mut speakers: Vec<String> = cfg.speakers.clone();
     let mut tick = 0u64;
@@ -910,19 +986,30 @@ mod tests {
             fav("10", "mint", "Spotify", "PLAYLIST"),
         ];
         // named: exact, case-blind, and a reading of it
-        assert_eq!(pick_favorite(&favs, Some("mint"), ""), Some(&favs[2]));
-        assert_eq!(pick_favorite(&favs, Some("MINT"), ""), Some(&favs[2]));
-        assert_eq!(pick_favorite(&favs, Some("the chill mix"), ""), Some(&favs[1]));
-        assert_eq!(pick_favorite(&favs, Some("chill"), ""), Some(&favs[1]));
+        assert_eq!(pick_favorite(&favs, Some("mint"), ""), Ok(Some(&favs[2])));
+        assert_eq!(pick_favorite(&favs, Some("MINT"), ""), Ok(Some(&favs[2])));
+        assert_eq!(pick_favorite(&favs, Some("the chill mix"), ""), Ok(Some(&favs[1])));
+        assert_eq!(pick_favorite(&favs, Some("chill"), ""), Ok(Some(&favs[1])));
         // bare: the house's default by name, else the first playlist (not the first favorite)
-        assert_eq!(pick_favorite(&favs, None, "Fear Inoculum"), Some(&favs[0]));
-        assert_eq!(pick_favorite(&favs, None, "no such thing"), Some(&favs[1]));
-        assert_eq!(pick_favorite(&favs, None, ""), Some(&favs[1]));
+        assert_eq!(pick_favorite(&favs, None, "Fear Inoculum"), Ok(Some(&favs[0])));
+        assert_eq!(pick_favorite(&favs, None, "no such thing"), Ok(Some(&favs[1])));
+        assert_eq!(pick_favorite(&favs, None, ""), Ok(Some(&favs[1])));
         // an unknown name is nothing to start, so the ask can name what exists
-        assert_eq!(pick_favorite(&favs, Some("jazz"), ""), None);
+        assert!(pick_favorite(&favs, Some("jazz"), "").unwrap_err().contains("no favorite called jazz"));
+        // words are the boundary: no substring theft, and ambiguity is read back, not guessed
+        let tricky = vec![
+            fav("1", "Music", "Spotify", "PLAYLIST"),
+            fav("2", "Trap Hits", "Spotify", "PLAYLIST"),
+            fav("4", "Chill Mix", "Spotify", "PLAYLIST"),
+            fav("5", "Deep Chill", "Spotify", "PLAYLIST"),
+        ];
+        assert!(pick_favorite(&tricky, Some("christmas music"), "").unwrap_err().contains("no favorite"));
+        assert!(pick_favorite(&tricky, Some("rap"), "").unwrap_err().contains("no favorite"));
+        let err = pick_favorite(&tricky, Some("chill"), "").unwrap_err();
+        assert!(err.contains("Chill Mix") && err.contains("Deep Chill"), "{err}");
         // a house with no playlists still starts its first favorite
         let albums = vec![fav("1", "Doolittle", "Plex", "ALBUM")];
-        assert_eq!(pick_favorite(&albums, None, ""), Some(&albums[0]));
+        assert_eq!(pick_favorite(&albums, None, ""), Ok(Some(&albums[0])));
         // the Control API names a group after its coordinator, "+ N" for the rest
         let groups = serde_json::json!({"groups": [
             {"id": "RINCON_A:1", "name": "Dining Room + 2"},

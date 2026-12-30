@@ -30,12 +30,13 @@ realfft = "3.5.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream", "multipart", "query", "rustls"] }
 rrule = "0.14.0"
 rumqttc = "0.25.1"
+rustls = "0.23"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_ignored = "0.1.14"
 serde_json = "1.0.154"
 sonora = "0.2.0"
 tokio = { version = "1.54.1", features = ["full"] }
-tokio-tungstenite = "0.29"
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
 toml = "1.1.8"
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tracing = "0.1.44"

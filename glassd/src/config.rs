@@ -367,6 +367,8 @@ pub struct Sonos {
     pub enabled: bool,
     /// The room the mirror is in: its music is shown first and is what "pause" means.
     pub room: String,
+    /// The favorite a bare "start the music" plays; "" takes the first playlist favorite.
+    pub favorite: String,
     /// Speaker addresses, when SSDP discovery can't reach them; empty = discover.
     pub speakers: Vec<String>,
     pub poll_seconds: u64,
@@ -374,7 +376,7 @@ pub struct Sonos {
 
 impl Default for Sonos {
     fn default() -> Self {
-        Self { enabled: true, room: String::new(), speakers: Vec::new(), poll_seconds: 5 }
+        Self { enabled: true, room: String::new(), favorite: String::new(), speakers: Vec::new(), poll_seconds: 5 }
     }
 }
 

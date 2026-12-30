@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
 
 use crate::config;
@@ -160,8 +160,8 @@ async fn control(ip: &str) -> anyhow::Result<Control> {
         tokio_tungstenite::connect_async_tls_with_config(
             request,
             None,
-            Some(tokio_tungstenite::Connector::Rustls(config)),
             false,
+            Some(tokio_tungstenite::Connector::Rustls(config)),
         ),
     )
     .await
@@ -174,6 +174,7 @@ async fn control(ip: &str) -> anyhow::Result<Control> {
 /// speaker has no chain to check against. A LAN already concedes anyone on it; this connects to
 /// the address the speaker list chose, which is the boundary that matters here.
 fn rustls_client_config() -> rustls::ClientConfig {
+    #[derive(Debug)]
     struct AnyCert;
     impl rustls::client::danger::ServerCertVerifier for AnyCert {
         fn verify_server_cert(
@@ -182,7 +183,7 @@ fn rustls_client_config() -> rustls::ClientConfig {
             _chain: &[rustls::pki_types::CertificateDer],
             _name: &rustls::pki_types::ServerName,
             _ocsp: &[u8],
-            _schemes: &[rustls::SignatureScheme],
+            _now: rustls::pki_types::UnixTime,
         ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
             Ok(rustls::client::danger::ServerCertVerified::assertion())
         }
@@ -191,16 +192,16 @@ fn rustls_client_config() -> rustls::ClientConfig {
             _msg: &[u8],
             _cert: &rustls::pki_types::CertificateDer,
             _sig: &rustls::DigitallySignedStruct,
-        ) -> Result<(), rustls::Error> {
-            Ok(())
+        ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+            Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
         }
         fn verify_tls13_signature(
             &self,
             _msg: &[u8],
             _cert: &rustls::pki_types::CertificateDer,
             _sig: &rustls::DigitallySignedStruct,
-        ) -> Result<(), rustls::Error> {
-            Ok(())
+        ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+            Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
         }
         fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
             use rustls::SignatureScheme::*;
@@ -209,7 +210,7 @@ fn rustls_client_config() -> rustls::ClientConfig {
     }
     rustls::ClientConfig::builder()
         .dangerous()
-        .set_custom_certificate_verifier(std::sync::Arc::new(AnyCert))
+        .with_custom_certificate_verifier(std::sync::Arc::new(AnyCert))
         .with_no_client_auth()
 }
 

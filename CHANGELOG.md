@@ -14,6 +14,10 @@ when it changes something he can notice or ask about.
 
 - You can say play some music on the Sonos and she starts your favorites playing, by name or on her own
 
+## 2026-12-28
+
+- Art gallery mode: say "art gallery mode" or "start an art slideshow" and the glass fills with public-domain paintings from the Art Institute of Chicago, a new one about every forty-five seconds, endlessly. It never drifts back to the ambient screen on its own — it keeps going until you say "stop the slideshow" or dismiss
+
 ## 2026-12-27
 
 - A follow-up that answers with just ok is taken as an answer, so one probe costs one request

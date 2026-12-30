@@ -26,6 +26,7 @@ mod eval;
 #[path = "../../household/glassd/mod.rs"]
 mod household;
 mod gabbie;
+mod gallery;
 mod health;
 mod hermes;
 mod holiday;

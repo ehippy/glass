@@ -242,7 +242,8 @@ mod tests {
         }
         // The one evicted to make room is showable again: a longer evening never stalls the drawer.
         assert!(drawer.hang("a"), "the oldest memory falls out so the drawer can keep working");
-        assert!(!drawer.hang("w0"), "the recent memory still holds");
+        // Re-hanging "a" pushed past the cap itself and evicted w0 with it: w1 is still recent.
+        assert!(!drawer.hang("w1"), "the recent memory still holds");
     }
 
     #[test]
